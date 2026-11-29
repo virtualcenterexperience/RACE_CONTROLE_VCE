@@ -2,16 +2,16 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VCE — Évolution des entraînements STAFF</title><link rel="stylesheet" href="vce-page-evolution-entrainements-staff.css?v=20261111-1"><script defer src="assets/js/vce-i18n.js?v=20261123-language"></script><link rel="stylesheet" href="assets/css/vce-ui-controls.css?v=20261123-language"></head><body>
 <header><b>VCE <span>ESPORT</span> <small style="font-size:11px;color:#8ab1d1">/ STAFF CONTROL</small></b><a href="staff.html">← Retour STAFF CONTROL</a></header>
 <section id="gate" class="panel"><div class="kicker">ACCÈS STAFF</div><h1>Évolution des entraînements</h1><p id="gateState" class="muted">Vérification des droits STAFF…</p></section>
-<main id="content"><div class="kicker">PÔLE PERFORMANCE / ANALYSE COLLECTIVE</div><h1>ÉVOLUTION DES <span style="color:#48b9ff">PILOTES</span></h1><p class="muted">Comparaison des points d'entraînement validés par le STAFF. Une courbe et une couleur par pilote, indépendamment du rating de compétition.</p>
-<div class="panel"><div class="toolbar"><label for="metric">Données</label><select id="metric"><option value="training">Points d’entraînement</option><option value="race">Rating de course</option></select><label for="period">Période</label><select id="period"><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option><option value="180">180 derniers jours</option><option value="all">Depuis le début</option></select><button id="all">Tous les pilotes</button><button id="none">Masquer tous</button><button id="reload">↻ Actualiser</button></div><div id="legend" class="legend"></div></div>
+<main id="content"><div class="kicker">PÔLE PERFORMANCE / ANALYSE COLLECTIVE</div><h1>ÉVOLUTION DES <span style="color:#48b9ff">PILOTES</span></h1><p class="muted">Comparaison des entraînements approuvés et des résultats de course officiels. Sélectionnez les données et la période.</p>
+<div class="panel"><div class="toolbar"><label for="metric">Données</label><select id="metric"><option value="training">Points d’entraînement</option><option value="race">Rating de course</option></select><label for="period">Période</label><select id="period"><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option><option value="180">180 derniers jours</option><option value="all" selected>Depuis le début</option></select><button id="all">Tous les pilotes</button><button id="none">Masquer tous</button><button id="reload">↻ Actualiser</button></div><div id="legend" class="legend"></div></div>
 <div class="panel"><h2 style="margin:0 0 4px"><span id="chartTitle">Progression cumulée des points d’entraînement</span></h2><p class="note">Axe horizontal : dates · Axe vertical : points d'entraînement validés · Maximum de 3 séances récompensées par jour et par pilote (+3 points par séance).</p><div class="chartbox"><canvas id="chart" class="chart" role="img" aria-label="Graphique comparatif de progression des entraînements par pilote"></canvas></div><p id="status" class="status" role="status"></p><div id="summary" class="summary"></div></div>
-<p class="note">Les courbes utilisent les dates de validation Supabase (heure de Paris), pas les dates déclarées par les pilotes. Les séances refusées ou en attente ne donnent aucun point. Le graphique n'affiche pas le rating de course.</p></main>
+<p class="note">Les courbes utilisent les dates de validation Supabase (heure de Paris), pas les dates déclarées par les pilotes. Les séances refusées ou en attente ne donnent aucun point. Le mode « Rating de course » inclut les courses validées et les résultats officiellement publiés.</p></main>
 <script src="vce-supabase-config.js"></script><script src="vce-supabase.js?v=20261126-auth-rating-v3"></script><script src="assets/js/vce-race-rating.js?v=20261126-rating-v3"></script><script>
 (function(){'use strict';
 const names=['ANTHONY MANGIERACINA','DYLAN DUBOIS','ANTONIN COLIN','MATHYS GOYAT','JULES BAQUE','VICTOR AUGER','MALDONADO MARIUS','MATHIS OCQUIDENT','SAMUEL MENDEZ','NOE FERNANDEZ','WILLIAM ORLINZOO','ALEX LEHOUX','LUCAS GALY','NICOLAS LEFRANCOIS'];
 const colors=['#ff475f','#ffa64d','#9b7dff','#5de1bd','#eac04d','#d870c5','#42b8eb','#7dc86d','#f28d63','#b0a2ff','#d0df70','#ff6fae','#328bff','#a2d7df'];
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-const canon=n=>names.find(x=>norm(x)===norm(n))||String(n||'').trim();
+const canon=n=>names.find(x=>norm(x)===norm(n))||String(n||'').replace(/[-_]+/g,' ').trim().toUpperCase();
 const parisDate=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const dayUTC=k=>new Date(k+'T12:00:00Z');
 let reviews=[],races=[],selected=new Set(names),data=[];
@@ -33,7 +33,7 @@ function series(){
   if(!by.has(key))by.set(key,new Map());
   const id=String(isRace?r.id:r.session_id);
   if(!by.get(key).has(id)){
-   const points=isRace?window.VCERaceRating.breakdown({race:{scoringVersion:r.scoring_version,competitionType:r.category,starters:r.starters},result:{position:r.finishing_position}}).points:3;
+   const points=isRace?r.delta:3;
    by.get(key).set(id,points);
   }
   days.add(date);
@@ -57,8 +57,23 @@ async function load(){
  $('status').textContent='Chargement des validations…';
  try{
   if($('metric').value==='race'){
-   races=await VCESupabase.acceptedRaceResults();
-   if(!Array.isArray(races))throw Error('Format des courses inattendu');
+   const accepted=await VCESupabase.acceptedRaceResults();
+   if(!Array.isArray(accepted))throw Error('Format des courses inattendu');
+   let published={presets:[]};
+   try{published=await VCESupabase.read('resultats')||published}
+   catch(e){console.warn('Publications indisponibles, résultats acceptés conservés',e)}
+   const merged=window.VCERaceRating.merge(published,accepted);
+   races=[];
+   const seen=new Set();
+   for(const row of merged){
+    const date=String(row.race?.date||'').slice(0,10);
+    for(const pilot of row.drivers||[]){
+     const key=[row.result?.submissionId||row.submissionId||row.preset,pilot,row.race?.event,date,row.race?.raceNumber||''].join('|');
+     if(seen.has(key))continue;
+     seen.add(key);
+     races.push({id:key,pilot_slug:pilot,race_date:date,delta:window.VCERaceRating.delta(row)});
+    }
+   }
   }else{
    reviews=await VCESupabase.reviews();
    if(!Array.isArray(reviews))throw Error('Format des entraînements inattendu');
