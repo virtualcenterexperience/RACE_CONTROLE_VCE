@@ -3,10 +3,10 @@
 <header><b>VCE <span>ESPORT</span> <small style="font-size:11px;color:#8ab1d1">/ STAFF CONTROL</small></b><a href="staff.html">← Retour STAFF CONTROL</a></header>
 <section id="gate" class="panel"><div class="kicker">ACCÈS STAFF</div><h1>Évolution des entraînements</h1><p id="gateState" class="muted">Vérification des droits STAFF…</p></section>
 <main id="content"><div class="kicker">PÔLE PERFORMANCE / ANALYSE COLLECTIVE</div><h1>ÉVOLUTION DES <span style="color:#48b9ff">PILOTES</span></h1><p class="muted">Comparaison des points d'entraînement validés par le STAFF. Une courbe et une couleur par pilote, indépendamment du rating de compétition.</p>
-<div class="panel"><div class="toolbar"><label for="period">Période</label><select id="period"><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option><option value="180">180 derniers jours</option><option value="all">Depuis le début</option></select><button id="all">Tous les pilotes</button><button id="none">Masquer tous</button><button id="reload">↻ Actualiser</button></div><div id="legend" class="legend"></div></div>
-<div class="panel"><h2 style="margin:0 0 4px">Progression cumulée des points</h2><p class="note">Axe horizontal : dates · Axe vertical : points d'entraînement validés · Maximum de 3 séances récompensées par jour et par pilote (+3 points par séance).</p><div class="chartbox"><canvas id="chart" class="chart" role="img" aria-label="Graphique comparatif de progression des entraînements par pilote"></canvas></div><p id="status" class="status" role="status"></p><div id="summary" class="summary"></div></div>
+<div class="panel"><div class="toolbar"><label for="metric">Données</label><select id="metric"><option value="training">Points d’entraînement</option><option value="race">Rating de course</option></select><label for="period">Période</label><select id="period"><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option><option value="180">180 derniers jours</option><option value="all">Depuis le début</option></select><button id="all">Tous les pilotes</button><button id="none">Masquer tous</button><button id="reload">↻ Actualiser</button></div><div id="legend" class="legend"></div></div>
+<div class="panel"><h2 style="margin:0 0 4px"><span id="chartTitle">Progression cumulée des points d’entraînement</span></h2><p class="note">Axe horizontal : dates · Axe vertical : points d'entraînement validés · Maximum de 3 séances récompensées par jour et par pilote (+3 points par séance).</p><div class="chartbox"><canvas id="chart" class="chart" role="img" aria-label="Graphique comparatif de progression des entraînements par pilote"></canvas></div><p id="status" class="status" role="status"></p><div id="summary" class="summary"></div></div>
 <p class="note">Les courbes utilisent les dates de validation Supabase (heure de Paris), pas les dates déclarées par les pilotes. Les séances refusées ou en attente ne donnent aucun point. Le graphique n'affiche pas le rating de course.</p></main>
-<script src="vce-supabase-config.js"></script><script src="vce-supabase.js?v=20261126-auth-rating-v3"></script><script>
+<script src="vce-supabase-config.js"></script><script src="vce-supabase.js?v=20261126-auth-rating-v3"></script><script src="assets/js/vce-race-rating.js?v=20261126-rating-v3"></script><script>
 (function(){'use strict';
 const names=['ANTHONY MANGIERACINA','DYLAN DUBOIS','ANTONIN COLIN','MATHYS GOYAT','JULES BAQUE','VICTOR AUGER','MALDONADO MARIUS','MATHIS OCQUIDENT','SAMUEL MENDEZ','NOE FERNANDEZ','WILLIAM ORLINZOO','ALEX LEHOUX','LUCAS GALY','NICOLAS LEFRANCOIS'];
 const colors=['#ff475f','#ffa64d','#9b7dff','#5de1bd','#eac04d','#d870c5','#42b8eb','#7dc86d','#f28d63','#b0a2ff','#d0df70','#ff6fae','#328bff','#a2d7df'];
@@ -14,15 +14,33 @@ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUp
 const canon=n=>names.find(x=>norm(x)===norm(n))||String(n||'').trim();
 const parisDate=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const dayUTC=k=>new Date(k+'T12:00:00Z');
-let reviews=[],selected=new Set(names),data=[];
+let reviews=[],races=[],selected=new Set(names),data=[];
 const $=id=>document.getElementById(id);
 function series(){
  const end=parisDate(new Date());let start=$('period').value==='all'?null:parisDate(new Date(Date.now()-(Number($('period').value)-1)*86400000));
  const by=new Map(),days=new Set([end]);
- for(const r of reviews){if(r.decision!=='approved'||!r.reviewed_at)continue;const d=new Date(r.reviewed_at);if(isNaN(d))continue;const date=parisDate(d),name=canon(r.pilot);if(!name)continue;const key=name+'|'+date;if(!by.has(key))by.set(key,new Set());by.get(key).add(String(r.session_id));days.add(date)}
+ const isRace=$('metric').value==='race';
+ const source=isRace?races:reviews;
+ for(const r of source){
+  if(!isRace&&r.decision!=='approved')continue;
+  const raw=isRace?r.race_date:r.reviewed_at;
+  if(!raw)continue;
+  const d=new Date(isRace?raw+'T12:00:00Z':raw);
+  if(isNaN(d))continue;
+  const date=parisDate(d),name=canon(isRace?r.pilot_slug:r.pilot);
+  if(!name)continue;
+  const key=name+'|'+date;
+  if(!by.has(key))by.set(key,new Map());
+  const id=String(isRace?r.id:r.session_id);
+  if(!by.get(key).has(id)){
+   const points=isRace?window.VCERaceRating.breakdown({race:{scoringVersion:r.scoring_version,competitionType:r.category,starters:r.starters},result:{position:r.finishing_position}}).points:3;
+   by.get(key).set(id,points);
+  }
+  days.add(date);
+ }
  let dates=[...days].sort();const first=dates[0];if(!start)start=first;days.add(start);dates=[...days].filter(d=>d>=start&&d<=end).sort();
- const all=[...new Set([...names,...reviews.map(r=>canon(r.pilot)).filter(Boolean)])];
- const lines=all.map((name,i)=>{let total=0;const history=[];const approvedDays=new Map();for(const [key,ids] of by){const sep=key.lastIndexOf('|');if(key.slice(0,sep)!==name)continue;approvedDays.set(key.slice(sep+1),Math.min(3,ids.size)*3)}
+ const all=[...new Set([...names,...source.map(r=>canon(isRace?r.pilot_slug:r.pilot)).filter(Boolean)])];
+ const lines=all.map((name,i)=>{let total=0;const history=[];const approvedDays=new Map();for(const [key,ids] of by){const sep=key.lastIndexOf('|');if(key.slice(0,sep)!==name)continue;approvedDays.set(key.slice(sep+1),isRace?[...ids.values()].reduce((a,b)=>a+b,0):Math.min(3,ids.size)*3)}
  let baseline=0;for(const [date,points] of approvedDays)if(date<start)baseline+=points;
  for(const date of dates){total+=approvedDays.get(date)||0;history.push({date,points:total+baseline})}
  return {name,color:colors[i%colors.length],history,total:history.at(-1)?.points||0,earned:total}});return {dates,lines};
@@ -34,9 +52,22 @@ function draw(){const {dates,lines}=series();data=lines;renderLegend(lines);cons
  ctx.textAlign='center';const ticks=Math.min(6,dates.length);for(let j=0;j<ticks;j++){const i=Math.round(j*(dates.length-1)/Math.max(1,ticks-1));ctx.fillStyle='#9bb7d2';ctx.fillText(dates[i].slice(5).split('-').reverse().join('/'),xAt(i),h-18)}
  for(const line of shown){ctx.strokeStyle=line.color;ctx.lineWidth=2.7;ctx.lineJoin='round';ctx.beginPath();line.history.forEach((p,i)=>{const x=xAt(i),y=yAt(p.points);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();const last=line.history.at(-1);if(last){ctx.fillStyle=line.color;ctx.beginPath();ctx.arc(xAt(dates.length-1),yAt(last.points),3.5,0,Math.PI*2);ctx.fill()}}
  const summary=$('summary');summary.replaceChildren();for(const line of shown){const div=document.createElement('div');div.className='stat';div.style.borderTop='3px solid '+line.color;const label=document.createElement('small');label.textContent=line.name;const val=document.createElement('strong');val.textContent=line.total+' pts';const sub=document.createElement('small');sub.textContent='+'+line.earned+' pts sur la période';div.append(label,val,sub);summary.append(div)}
- $('status').textContent=reviews.length?shown.length+' pilote(s) affiché(s) · '+reviews.filter(r=>r.decision==='approved').length+' validation(s) approuvée(s) récupérée(s)':'Aucune validation disponible pour le moment.'}
-async function load(){ $('status').textContent='Chargement des validations…';try{reviews=await VCESupabase.reviews();if(!Array.isArray(reviews))throw Error('Format inattendu');draw()}catch(e){$('status').textContent='Impossible de charger les validations : '+e.message}}
-$('period').addEventListener('change',draw);$('all').addEventListener('click',()=>{selected=new Set(data.map(x=>x.name));draw()});$('none').addEventListener('click',()=>{selected.clear();draw()});$('reload').addEventListener('click',load);window.addEventListener('resize',()=>{if($('content').style.display==='block')draw()});
+ $('status').textContent=source.length?shown.length+' pilote(s) affiché(s) · '+source.length+' résultat(s) récupéré(s)':'Aucune validation disponible pour le moment.'}
+async function load(){
+ $('status').textContent='Chargement des validations…';
+ try{
+  if($('metric').value==='race'){
+   races=await VCESupabase.acceptedRaceResults();
+   if(!Array.isArray(races))throw Error('Format des courses inattendu');
+  }else{
+   reviews=await VCESupabase.reviews();
+   if(!Array.isArray(reviews))throw Error('Format des entraînements inattendu');
+  }
+  selected=new Set([...names,...($('metric').value==='race'?races.map(r=>canon(r.pilot_slug)):reviews.map(r=>canon(r.pilot))).filter(Boolean)]);
+  draw();
+ }catch(e){$('status').textContent='Impossible de charger les validations : '+e.message}
+}
+$('metric').addEventListener('change',()=>{$('chartTitle').textContent=$('metric').value==='race'?'Évolution du rating de course':'Progression cumulée des points d’entraînement';load()});$('period').addEventListener('change',draw);$('all').addEventListener('click',()=>{selected=new Set(data.map(x=>x.name));draw()});$('none').addEventListener('click',()=>{selected.clear();draw()});$('reload').addEventListener('click',load);window.addEventListener('resize',()=>{if($('content').style.display==='block')draw()});
 (async()=>{try{if(!VCESupabase.session()||!(await VCESupabase.isStaff())){$('gateState').textContent='Accès réservé au STAFF. Connectez-vous depuis STAFF CONTROL.';return}$('gate').style.display='none';$('content').style.display='block';await load()}catch(e){$('gateState').textContent='Vérification STAFF impossible : '+e.message}})();
 })();
 </script></body></html>
