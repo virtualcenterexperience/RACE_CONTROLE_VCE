@@ -52,7 +52,7 @@ function draw(){const {dates,lines}=series();data=lines;renderLegend(lines);cons
  ctx.textAlign='center';const ticks=Math.min(6,dates.length);for(let j=0;j<ticks;j++){const i=Math.round(j*(dates.length-1)/Math.max(1,ticks-1));ctx.fillStyle='#9bb7d2';ctx.fillText(dates[i].slice(5).split('-').reverse().join('/'),xAt(i),h-18)}
  for(const line of shown){ctx.strokeStyle=line.color;ctx.lineWidth=2.7;ctx.lineJoin='round';ctx.beginPath();line.history.forEach((p,i)=>{const x=xAt(i),y=yAt(p.points);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();const last=line.history.at(-1);if(last){ctx.fillStyle=line.color;ctx.beginPath();ctx.arc(xAt(dates.length-1),yAt(last.points),3.5,0,Math.PI*2);ctx.fill()}}
  const summary=$('summary');summary.replaceChildren();for(const line of shown){const div=document.createElement('div');div.className='stat';div.style.borderTop='3px solid '+line.color;const label=document.createElement('small');label.textContent=line.name;const val=document.createElement('strong');val.textContent=line.total+' pts';const sub=document.createElement('small');sub.textContent='+'+line.earned+' pts sur la période';div.append(label,val,sub);summary.append(div)}
- $('status').textContent=source.length?shown.length+' pilote(s) affiché(s) · '+source.length+' résultat(s) récupéré(s)':'Aucune validation disponible pour le moment.'}
+ $('status').textContent=($('metric').value==='race'?races.length:reviews.length)?shown.length+' pilote(s) affiché(s) · '+($('metric').value==='race'?races.length:reviews.filter(r=>r.decision==='approved').length)+' résultat(s) validé(s)':'Aucune validation disponible pour le moment.'}
 async function load(){
  $('status').textContent='Chargement des validations…';
  try{
