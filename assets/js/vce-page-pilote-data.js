@@ -83,7 +83,10 @@ return {config,allRecords,pilotProgress,ranking};
 
 async function publishedRaceEntries(){
  if(!window.VCESupabase?.configured())return [];
- const [publication,accepted]=await Promise.all([VCESupabase.read('resultats'),VCESupabase.acceptedRaceResults()]);
+ const accepted=await VCESupabase.acceptedRaceResults();
+ let publication={presets:[]};
+ try{publication=await VCESupabase.read('resultats')||publication}
+ catch(error){console.warn('Publications indisponibles : ratings officiels maintenus',error)}
  return window.VCERaceRating.merge(publication,accepted);
 }
 function raceRatingDelta(row){return window.VCERaceRating.delta(row)}
