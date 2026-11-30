@@ -8,6 +8,7 @@ const fmt=v=>v===null||!Number.isFinite(v)?'—':v.toFixed(2);
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
 const KEY='vce-potential-v1';
+const HISTORY='vce-potential-history-v1';
 const problemLabels={pace:'Rythme pur',qualifying:'Qualifications',starts:'Départs et premiers tours',racecraft:'Dépassements et trafic',consistency:'Régularité / erreurs',strategy:'Stratégie et gestion de course',unconfirmed:'Diagnostic incomplet'};
 const drill={
 pace:{title:'Comparer son rythme aux meilleurs',action:'10 tours propres avec conditions comparables ; comparer la médiane des tours en air libre et une référence ; analyser télémétrie freinage, rotation et vitesse de sortie.',kpi:'Écart médian à la référence et dispersion sur deux relais.',check:'Le gain médian est reproductible sur deux relais avec dispersion non dégradée.'},
@@ -37,6 +38,11 @@ host.innerHTML=`
 <p class="pot-note">Pour une comparaison valable : même voiture/circuit et plateau comparable, ou préciser l'écart de niveau. Un changement de position finale ne prouve pas à lui seul un gain de performance.</p>
 <div class="pot-actions"><button class="pot-main" type="button" id="potAnalyze">ANALYSER LE PLAFOND DE PERFORMANCE</button></div>
 <div id="potResults"></div>
+<h3>Suivi longitudinal</h3><p>Enregistre chaque bilan après une nouvelle série de courses. Compare les positions relatives, les qualifications et l'écart de rythme à niveau d'opposition équivalent.</p>
+<div class="pot-actions"><button type="button" id="potSnapshot" disabled>Enregistrer ce bilan comme point de contrôle</button><button type="button" id="potResetSnapshots">Effacer les points de contrôle de ce pilote</button></div>
+<div id="potTimeline"></div>
+<h3>Avancement du plan sur 4 semaines</h3><div id="potChecklist" class="pot-plan"></div>
+
 <div class="pot-actions"><button type="button" id="potAddDebrief" disabled>AJOUTER LE PLAN AU DÉBRIEF</button><button type="button" id="potExport" disabled>Exporter le diagnostic JSON</button></div>
 <details><summary>Comment fonctionne le diagnostic ?</summary><p>Le classement seul ne révèle pas la cause. Le moteur compare qualification, grille, arrivée, écart de rythme, erreurs et échantillon de courses. Il formule des hypothèses mesurables, classe les priorités selon les preuves disponibles et signale les données manquantes. La validation reste au coach et au staff.</p></details>
 `;
@@ -57,8 +63,8 @@ function pilotKey(){return norm(document.getElementById('vcePilot')?.value||'')|
 function storageKey(){return KEY+':'+pilotKey()}
 function persist(){try{localStorage.setItem(storageKey(),JSON.stringify({entries,settings:settings()}))}catch{}}
 function settings(){return Object.fromEntries(['potGoal','potYears','potPaceGap','potQualGap','potContext','potSelf'].map(id=>[id,$(id).value]))}
-function restore(){try{const data=JSON.parse(localStorage.getItem(storageKey())||'null');entries=Array.isArray(data?.entries)?data.entries.slice(0,100):[];for(const [id,value] of Object.entries(data?.settings||{}))if($(id))$(id).value=value}catch{entries=[]}renderRows();resetAnalysis()}
-function resetAnalysis(){reportText='';lastReport=null;$('potResults').replaceChildren();$('potAddDebrief').disabled=$('potExport').disabled=true}
+function restore(){try{const data=JSON.parse(localStorage.getItem(storageKey())||'null');entries=Array.isArray(data?.entries)?data.entries.slice(0,100):[];for(const [id,value] of Object.entries(data?.settings||{}))if($(id))$(id).value=value}catch{entries=[]}renderRows();resetAnalysis();drawHistory();renderChecklist()}
+function resetAnalysis(){reportText='';lastReport=null;$('potResults').replaceChildren();$('potAddDebrief').disabled=$('potExport').disabled=$('potSnapshot').disabled=true}
 $('potAdd').onclick=()=>{entries.push(newRow());renderRows();persist();text('Course ajoutée. Complète ses informations.')};
 $('potSave').onclick=()=>{persist();text('Brouillon enregistré uniquement sur ce navigateur pour le pilote sélectionné.')};
 $('potClear').onclick=()=>{if(!confirm('Effacer les saisies locales de ce pilote ?'))return;localStorage.removeItem(storageKey());entries=[];renderRows();resetAnalysis();text('Brouillon local effacé.')};
@@ -138,9 +144,42 @@ function analyze(){
  const report=['VCE ESPORT — DÉBLOQUER SON POTENTIEL','Pilote : '+(document.getElementById('vcePilot')?.value||'Non renseigné'),'Expérience : '+$('potYears').value+' ans','Objectif : '+goal,'Courses étudiées : '+n,'Arrivée médiane : P'+fmt(med(pos)),'Top 5 : '+Math.round(pctTop5*100)+' %','Qualification médiane : '+(qual.length?'P'+fmt(med(qual)):'non trouvée'),'Positions nettes médianes : '+(gains.length?fmt(med(gains)):'non trouvées'),'Écart rythme : '+(pace!==null?fmt(pace)+' s':'non trouvé'),'Comparabilité déclarée : '+(context==='yes'?'oui':context==='no'?'non':'non vérifiée'),'Hypothèse principale : '+(confident?problemLabels[principal]:'non établie'),'Indices :',...ranked.flatMap(x=>x.evidence.map(e=>'- '+e)),'Données manquantes :',...missing.map(e=>'- '+e),'PLAN 4 SEMAINES',...checks,'Contrôle staff obligatoire ; aucune attribution automatique de points ou de statut.'];
  reportText=report.join('\n');lastReport={created_at:new Date().toISOString(),pilot:document.getElementById('vcePilot')?.value||'',metrics:{n,median_finish:med(pos),median_qual:med(qual),median_positions:gains.length?med(gains):null,top5:pctTop5,relative_percentile:med(normalized),pace_gap:pace},flags:missing,priority:confident?principal:null,plan:seq,report:reportText};
  $('potResults').innerHTML=html+'<h3>Rapport pour le staff</h3><pre>'+esc(reportText)+'</pre>';
- $('potAddDebrief').disabled=$('potExport').disabled=false;
+ $('potAddDebrief').disabled=$('potExport').disabled=$('potSnapshot').disabled=false;
  text(confident?'Diagnostic préparé. Le staff doit confirmer les hypothèses avant validation.':'Rapport préparé avec les limites des données. Complète les éléments manquants avant de conclure.',!confident);
 }
+
+function readHistory(){try{return JSON.parse(localStorage.getItem(HISTORY+':'+pilotKey())||'[]').filter(x=>x&&x.metrics).slice(-30)}catch{return []}}
+function drawHistory(){
+ const list=readHistory(),timeline=$('potTimeline');timeline.replaceChildren();
+ if(!list.length){const p=document.createElement('p');p.textContent='Aucun bilan historique enregistré pour ce pilote.';timeline.append(p);return}
+ const tab=document.createElement('div');tab.className='pot-table';const table=document.createElement('table');table.style.minWidth='580px';
+ const h=document.createElement('thead');h.innerHTML='<tr><th>Date du bilan</th><th>Courses</th><th>Arrivée médiane</th><th>Position relative</th><th>Écart rythme</th></tr>';table.append(h);
+ const body=document.createElement('tbody');for(const snap of list){const tr=document.createElement('tr');for(const value of [new Date(snap.created_at).toLocaleDateString('fr-FR'),snap.metrics.n,'P'+fmt(snap.metrics.median_finish),fmt(snap.metrics.relative_percentile*100)+' %',snap.metrics.pace_gap===null?'—':fmt(snap.metrics.pace_gap)+' s']){const td=document.createElement('td');td.textContent=value;tr.append(td)}body.append(tr)}
+ table.append(body);tab.append(table);timeline.append(tab);
+ if(list.length>1){
+  const first=list[0],last=list.at(-1),delta=(last.metrics.relative_percentile-first.metrics.relative_percentile)*100;
+  const p=document.createElement('p');p.textContent='Différence de position relative : '+(delta>0?'+':'')+fmt(delta)+' points de pourcentage depuis le premier bilan. '+(last.metrics.relative_percentile<first.metrics.relative_percentile?'Une valeur plus faible est meilleure. ':'')+'Comparer uniquement des plateaux de difficulté équivalente.';
+  timeline.append(p)
+ }
+}
+function checklistKey(){return HISTORY+':checks:'+pilotKey()}
+function renderChecklist(){
+ const root=$('potChecklist');root.replaceChildren();let checked={};try{checked=JSON.parse(localStorage.getItem(checklistKey())||'{}')}catch{}
+ for(let i=1;i<=4;i++){const div=document.createElement('label');div.className='pot-week';div.style.display='flex';div.style.flexDirection='row';div.style.alignItems='center';div.style.gap='12px';
+  const c=document.createElement('input');c.type='checkbox';c.style.width='auto';c.checked=checked[i]===true;
+  c.addEventListener('change',()=>{checked[i]=c.checked;localStorage.setItem(checklistKey(),JSON.stringify(checked))});
+  const span=document.createElement('span');span.textContent='Semaine '+i+' : '+['Diagnostic et références','Exercices ciblés','Mise en situation en course','Retest et débrief staff'][i-1]+' (validation manuelle du suivi)';
+  div.append(c,span);root.append(div)
+ }
+}
+$('potSnapshot').onclick=()=>{
+ if(!lastReport)return;
+ const list=readHistory();const snap={...lastReport,settings:settings()};
+ if(list.some(x=>x.created_at===snap.created_at)){text('Ce bilan est déjà enregistré.',true);return}
+ list.push(snap);try{localStorage.setItem(HISTORY+':'+pilotKey(),JSON.stringify(list.slice(-30)));drawHistory();text('Bilan conservé localement pour ce pilote. Recommence après une nouvelle série de courses.')}catch{ text('Impossible de sauvegarder les points de contrôle.',true)}
+};
+$('potResetSnapshots').onclick=()=>{if(!confirm('Supprimer tout l’historique local des bilans de ce pilote ?'))return;localStorage.removeItem(HISTORY+':'+pilotKey());drawHistory();text('Historique local effacé.')};
+
 $('potAnalyze').onclick=analyze;
 $('potAddDebrief').onclick=()=>{if(!reportText)return;const field=document.getElementById('vceDebrief'),exercise=document.getElementById('vceExercise');if(!field||!exercise){text('Fiche de suivi indisponible.',true);return}field.value=(field.value.trim()?field.value.trim()+'\n\n':'')+reportText;field.dispatchEvent(new Event('input',{bubbles:true}));if(!exercise.value.trim()){exercise.value='Débloquer son potentiel · programme de développement sur 4 semaines';exercise.dispatchEvent(new Event('input',{bubbles:true}))}text('Plan ajouté à la fiche de suivi. Complète les autres champs puis envoie au staff.')};
 $('potExport').onclick=()=>{if(!lastReport)return;const blob=new Blob([JSON.stringify(lastReport,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='vce-diagnostic-potentiel.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
