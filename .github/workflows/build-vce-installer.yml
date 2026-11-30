@@ -168,6 +168,13 @@ jobs:
           python race-controle-windows/patch_v393.py
           python -m unittest discover -s race-controle-windows/tests -p "test_v393.py" -v
 
+      - name: Activer la lecture RaceRoom native V3.9.4
+        shell: pwsh
+        run: |
+          Copy-Item "race-controle-windows/vce_r3e_native.py" "agent/vce_r3e_native.py" -Force
+          python race-controle-windows/patch_v394.py
+          python -m unittest discover -s race-controle-windows/tests -p "test_v394.py" -v
+
       - name: Installer les dependances de compilation
         shell: pwsh
         run: |
@@ -250,14 +257,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v3.9.3"
+          $tag = "v3.9.4"
           $asset = "release/Race-Controle-VCE-Setup.exe"
           $hashes = "release/SHA256SUMS.txt"
           if (!(Test-Path $hashes)) { throw "SHA256SUMS.txt absent : publication bloquee" }
-          $notes = "VCE 3.9.3 : bilans de coaching des sessions terminées et ouverture volontaire du coaching web ; conservation des 50Hz natifs, continuite arriere-plan, classement session LMU, positions live recentes, tours complets envoyes pendant la session, segments de 160 mesures. Detection LMU uniquement par la memoire partagee officielle LMU_Data en lecture seule, sans scan de processus LMU ni interaction EAC. Lecture des manifests Steam uniquement, polling DuckDB limite a 10 secondes, capture LMU native et archivage local. Aucun fichier du jeu modifie. Compatibilite EAC a confirmer par essai Windows/LMU. Publication apres verification antivirus."
+          $notes = "VCE 3.9.4 : bilans de coaching, RaceRoom 3.6 en lecture native et mises à jour distantes avec confirmation ; conservation des 50Hz natifs, continuite arriere-plan, classement session LMU, positions live recentes, tours complets envoyes pendant la session, segments de 160 mesures. Detection LMU uniquement par la memoire partagee officielle LMU_Data en lecture seule, sans scan de processus LMU ni interaction EAC. Lecture des manifests Steam uniquement, polling DuckDB limite a 10 secondes, capture LMU native et archivage local. Aucun fichier du jeu modifie. Compatibilite EAC a confirmer par essai Windows/LMU. Publication apres verification antivirus."
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $asset $hashes --clobber
           } else {
-            gh release create $tag $asset $hashes --target "${{ github.sha }}" --title "RACE CONTROLE VCE v3.9.3 - Installateur Windows" --notes $notes
+            gh release create $tag $asset $hashes --target "${{ github.sha }}" --title "RACE CONTROLE VCE v3.9.4 - Installateur Windows" --notes $notes
           }
