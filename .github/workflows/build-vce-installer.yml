@@ -261,6 +261,7 @@ jobs:
           import hashlib, json, os, pathlib, urllib.request, urllib.error
           secret=os.environ.get("VCE_PRIVATE_RELEASE_KEY","")
           if not secret: raise SystemExit("Secret GitHub VCE_PRIVATE_RELEASE_KEY manquant ; aucune publication publique de secours.")
+          if not secret.startswith("sb_secret_") and secret.count(".")!=2: raise SystemExit("VCE_PRIVATE_RELEASE_KEY invalide : fournir une cle sb_secret_ Supabase ou la cle JWT service_role legacy.")
           setup=pathlib.Path("release/Race-Controle-VCE-Setup.exe")
           if not setup.is_file(): raise SystemExit("Installateur introuvable.")
           payload=setup.read_bytes()
@@ -269,7 +270,9 @@ jobs:
           base="https://jitrxizvzamimbvfzuri.supabase.co"
           object_path=f"v{version}/Race-Controle-VCE-Setup.exe"
           url=base+"/storage/v1/object/vce-private-installers/"+object_path
-          headers={"Authorization":"Bearer "+secret,"apikey":secret,"Content-Type":"application/octet-stream","x-upsert":"true"}
+          headers={"apikey":secret,"Content-Type":"application/octet-stream","x-upsert":"true"}
+          if not secret.startswith("sb_secret_"):
+              headers["Authorization"]="Bearer "+secret
           try:
               with urllib.request.urlopen(urllib.request.Request(url,data=payload,headers=headers,method="POST"),timeout=180) as response:
                   if response.status not in (200,201): raise RuntimeError("Storage returned "+str(response.status))
@@ -278,7 +281,7 @@ jobs:
           record={"version":version,"object_path":object_path,"sha256":digest,"size_bytes":len(payload),"enabled":True}
           req=urllib.request.Request(base+"/rest/v1/vce_private_releases?on_conflict=version",
               data=json.dumps(record).encode("utf-8"),method="POST",
-              headers={"Authorization":"Bearer "+secret,"apikey":secret,
+              headers={**({"Authorization":"Bearer "+secret} if not secret.startswith("sb_secret_") else {}),"apikey":secret,
                 "Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"})
           with urllib.request.urlopen(req,timeout=30) as response:
               if response.status not in (200,201,204): raise RuntimeError("Private release metadata error "+str(response.status))
