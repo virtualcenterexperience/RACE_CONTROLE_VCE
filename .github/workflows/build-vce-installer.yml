@@ -177,6 +177,13 @@ jobs:
           python -m unittest discover -s race-controle-windows/tests -p "test_v394.py" -v
           python -m unittest discover -s race-controle-windows/tests -p "test_daily_results.py" -v
 
+      - name: Installer le client de mise a jour privee
+        shell: pwsh
+        run: |
+          Copy-Item "race-controle-windows/vce_private_updates.py" "agent/vce_private_updates.py" -Force
+          python race-controle-windows/patch_private_update.py
+          python -m unittest discover -s race-controle-windows/tests -p "test_private_updates.py" -v
+
       - name: Installer les dependances de compilation
         shell: pwsh
         run: |
