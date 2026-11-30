@@ -273,3 +273,6 @@ body.vce-page-exercises .dialog #modalBody p{line-height:1.6;font-size:14px}
 .vce-search-shortcuts button:last-child{margin-left:auto;background:transparent}
 .vce-search-shortcuts button:hover{border-color:#70c6ff}
 .vce-catalogue-filters{padding:15px;background:#0c1c2e;border:1px solid #2e4a64;border-radius:10px}
+
+/* Detailed instructions visible in both 133 structured and 800 supplementary exercises */
+.vce-exercise-expanded{margin-top:20px;padding:16px;border:1px solid #365a78;border-radius:12px;background:#0d2438}.vce-exercise-expanded h3{margin:18px 0 8px;color:#dff0ff;font-size:16px}.vce-exercise-expanded ol{display:grid;gap:9px;margin:8px 0 16px;padding-left:24px}.vce-exercise-expanded li{line-height:1.55;padding-left:4px}.vce-exercise-expanded .notice{font-size:13px;border-left:3px solid #4cb5dc;padding:11px;background:#102c40}
