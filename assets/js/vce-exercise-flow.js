@@ -19,12 +19,13 @@ function stage(){
  const bar=node('div','','vce-flow-progress');
  for(let i=0;i<5;i++){const seg=node('i');if(i<=step)seg.classList.add('done');bar.append(seg)}
  top.append(bar);root.append(top);
+ const d=exercise.details||window.VCEExerciseQuality?.build(exercise)||null;
  const steps=[
- {title:tr('Objectif de pilotage','Driving objective'),body:exercise.probleme+' · '+exercise.contexte},
- {title:tr('Comprendre la correction','Understand the correction'),body:exercise.solution},
- {title:tr('Appliquer pendant la session','Apply during the session'),body:exercise.exercice},
- {title:tr('Mesurer les progrès','Measure improvement'),body:exercise.variable_a_analyser||tr('Observer la trajectoire, la vitesse et la régularité.','Observe the racing line, speed and consistency.')},
- {title:tr('Faire le débrief','Debrief'),body:exercise.question_suivi||tr('Qu’as-tu ressenti et qu’est-ce qui s’est amélioré ?','What did you feel and what improved?')}
+  {title:tr('Objectif précis et repères','Objective and reference points'),body:exercise.solution||exercise.exercice,points:d?.points_a_travailler||[]},
+  {title:tr('Comprendre les erreurs','Understand frequent mistakes'),body:exercise.exercice,points:d?.erreurs_a_eviter||[]},
+  {title:tr('Exécution guidée','Guided execution'),body:'Appliquer une seule modification technique à la fois, puis réaliser un nouveau passage.',points:d?.procedure_detaillee||exercise.procedure||[]},
+  {title:tr('Mesurer et comparer','Measure and compare'),body:'Comparer des passages valides avec les mêmes conditions. Une mesure absente ne doit pas être inventée.',points:d?.mesures_de_progression||[exercise.variable_a_analyser||'Temps au tour et régularité']},
+  {title:tr('Valider et faire le débrief','Validate and debrief'),body:exercise.question_suivi||'Qu’est-ce qui a changé et quelles preuves le confirment ?',points:d?.criteres_reussite||[exercise.validation||'Validation par le staff']}
  ];
  const item=steps[step];
  const card=node('article','','vce-flow-scene');
@@ -38,6 +39,32 @@ function stage(){
  const line=track.cloneNode();line.setAttribute('stroke','#4ec7e9');line.setAttribute('stroke-width','4');line.setAttribute('stroke-dasharray','17 11');line.classList.add('vce-flow-line');
  schematic.append(track,line);card.append(schematic);
  card.append(node('p',item.body));
+ if(item.points?.length){
+  const list=node('ol','','vce-flow-steps-detail');
+  item.points.forEach(point=>list.append(node('li',point)));
+  card.append(list);
+ }
+ if(step===4){
+  const section=node('section','','vce-flow-record');
+  const label=node('label','Relevé de séance facultatif — uniquement à ta demande');
+  const input=node('textarea','','vce-flow-observations');
+  input.placeholder='Observation réelle : ressenti, nombre de passages propres, valeur mesurée ou donnée indisponible…';
+  input.rows=3;input.maxLength=1800;
+  label.append(input);section.append(label);
+  const save=node('button','Enregistrer ce relevé ponctuel');save.type='button';
+  const notice=node('p','Aucun relevé automatique ; cette note reste sur cet appareil.');
+  save.onclick=()=>{
+   const value=input.value.trim();
+   if(value.length<12){notice.textContent='Décris au moins une observation concrète (12 caractères minimum).';return}
+   const key='vce_exercise_manual_records_v1';
+   let records=[];try{records=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(records))records=[]}catch{}
+   records.push({id:exercise.id,title:exercise.title,game,at:new Date().toISOString(),observations:value});
+   try{localStorage.setItem(key,JSON.stringify(records.slice(-100)));notice.textContent='Relevé ponctuel enregistré localement. Aucune validation ni point attribué automatiquement.'}
+   catch{notice.textContent='Stockage local indisponible : copie ton observation avant de quitter.'}
+  };
+  section.append(save,notice);card.append(section);
+ }
+
  if(step===0){
   const lab=node('label',tr('Jeu utilisé : ','Selected game: '));
   const select=document.createElement('select');select.id='vce-flow-game';for(const name of ['Assetto Corsa','Assetto Corsa Competizione','Le Mans Ultimate','rFactor 2','Assetto Corsa Rally','EA SPORTS WRC','DiRT Rally 2.0','Richard Burns Rally'])select.append(new Option(name,name));
