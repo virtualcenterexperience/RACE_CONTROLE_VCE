@@ -70,6 +70,12 @@ $('potSave').onclick=()=>{persist();text('Brouillon enregistré uniquement sur c
 $('potClear').onclick=()=>{if(!confirm('Effacer les saisies locales de ce pilote ?'))return;localStorage.removeItem(storageKey());entries=[];renderRows();resetAnalysis();text('Brouillon local effacé.')};
 for(const id of ['potGoal','potYears','potPaceGap','potQualGap','potContext','potSelf'])$(id).addEventListener('change',persist);
 document.getElementById('vcePilot')?.addEventListener('change',()=>{restore();text('Dossier local chargé pour le pilote sélectionné.')});
+const pilotSelect=document.getElementById('vcePilot');
+let currentPilotKey=pilotKey();
+if(pilotSelect)new MutationObserver(()=>{
+ const next=pilotKey();if(next===currentPilotKey)return;currentPilotKey=next;restore();text('Dossier du pilote synchronisé : '+(pilotSelect.value||'profil en attente')+'.');
+}).observe(pilotSelect,{childList:true});
+
 $('potImport').onclick=async()=>{
  const btn=$('potImport');btn.disabled=true;try{
   if(!window.VCESupabase?.configured())throw Error('Supabase indisponible');
