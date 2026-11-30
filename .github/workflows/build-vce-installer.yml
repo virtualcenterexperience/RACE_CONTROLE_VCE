@@ -19,7 +19,7 @@ on:
       - '.github/workflows/build-vce-installer.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: vce-windows-installer
