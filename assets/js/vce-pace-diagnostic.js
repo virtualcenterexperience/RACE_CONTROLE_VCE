@@ -42,16 +42,13 @@ function interp(pts,x,key){if(!pts||x<pts[0].progress||x>pts.at(-1).progress)ret
 function segments(ref,driver){
  const a=curve(ref),b=curve(driver);if(!a||!b)return null;
  const n=20,res=[];let covered=0;
- for(let i=0;i<n;i++){const x=i/n,y=(i+1)/n,ra=interp(a,x,'t'),rb=interp(b,x,'t'),rc=interp(a,y,'t'),rd=interp(b,y,'t');if([ra,rb,rc,rd].some(v=>v===null)){res.push({i,delta:null});continue}covered++;const delta=(rd-rb)-(rc-ra);const mid=(x+y)/2;res.push({i,delta,speed:interp(b,mid,'speed'),refSpeed:interp(a,mid,'speed'),brake:interp(b,mid,'brake'),refBrake:interp(a,mid,'brake'),throttle:interp(b,mid,'throttle'),refThrottle:interp(a,mid,'throttle')})}
+ for(let i=0;i<n;i++){const x=i/n,y=(i+1)/n,ra=interp(a,x,'t'),rb=interp(b,x,'t'),rc=interp(a,y,'t'),rd=interp(b,y,'t');if([ra,rb,rc,rd].some(v=>v===null)){res.push({i,delta:null});continue}covered++;const delta=(rd-rb)-(rc-ra);const mid=(x+y)/2;res.push({i,delta,speed:interp(b,mid,'speed'),refSpeed:interp(a,mid,'speed'),brake:interp(b,mid,'brake'),refBrake:interp(a,mid,'brake'),throttle:interp(b,mid,'throttle'),refThrottle:interp(a,mid,'throttle'),steer:interp(b,mid,'steer'),refSteer:interp(a,mid,'steer')})}
  return covered>=16?res:null;
 }
-function explanation(s){
- if(!Number.isFinite(s.speed)||!Number.isFinite(s.refSpeed))return 'Écart local mesuré, mais vitesse indisponible : la cause reste indéterminée.';
- const v=s.speed-s.refSpeed;
- if(v < -3 && Number.isFinite(s.throttle)&&Number.isFinite(s.refThrottle)&&s.throttle<s.refThrottle-.12)return 'Vitesse plus basse et accélérateur moins ouvert : vérifier la préparation de sortie et la remise des gaz.';
- if(v < -3 && Number.isFinite(s.brake)&&Number.isFinite(s.refBrake)&&s.brake>s.refBrake+.12)return 'Vitesse plus basse avec davantage de frein : vérifier le relâchement du frein et la transition vers la corde.';
- if(v < -3)return 'Vitesse plus basse : examiner trajectoire, rotation, point de freinage et motricité. Cause non confirmée.';
- return 'Différence de temps sans signature claire dans les canaux disponibles : contrôler les traces et le contexte.';
+function explanation(segment){
+ const diagnosis=window.VCECoachingEvidence?.characterize(segment);
+ if(!diagnosis)return {name:'Analyse indisponible',confidence:'non évalué',exercise:'Recueillir des traces comparables.',validation:'Non définie',indicators:[],missing:[],measures:[]};
+ return diagnosis;
 }
 function report(){
  const ref=metrics(state.reference),before=metrics(state.before),after=metrics(state.after);
@@ -62,7 +59,8 @@ function report(){
  const delta=before.median-ref.median,gain=after?.count?before.median-after.median:null,remaining=after?.count?after.median-ref.median:null;
  const target=Number($('paceGoal').value),goal=Number.isFinite(target)&&target>=0?target:.1;
  const seg=segments(ref.lap.lap,before.lap.lap),top=seg?.filter(x=>Number.isFinite(x.delta)&&x.delta>0).sort((a,b)=>b.delta-a.delta).slice(0,5)||[];
- const accepted=after?.count>=5&&before.count>=5&&!warning&&remaining!==null&&remaining<=goal&&gain>0&&after.spread!==null&&before.spread!==null&&after.spread<=Math.max(before.spread*1.25,.04);
+ const analysis=top.map(s=>({...s,diagnosis:explanation(s)}));
+ const accepted=after?.count>=5&&before.count>=5&&ref.count>=5&&!warning&&remaining!==null&&remaining<=goal&&gain>0&&after.spread!==null&&before.spread!==null&&after.spread<=Math.max(before.spread*1.25,.04);
  let html='<h3>Résultat du diagnostic</h3>';
  html+='<div class="pace-grid"><div class="pace-card"><small>Référence médiane</small><b>'+fmt(ref.median)+'</b><small>'+ref.count+' tour(s)</small></div><div class="pace-card"><small>Rythme initial médian</small><b>'+fmt(before.median)+'</b><small>Écart mesuré : +'+f(delta)+'</small></div><div class="pace-card"><small>Après exercice</small><b>'+fmt(after?.median)+'</b><small>'+(gain===null?'Aucun re-test':'Gain médian : '+f(gain))+'</small></div></div>';
  if(warning)html+='<p class="pace-warning">Conditions comparables non confirmées : aucune conclusion causale ni validation de progression.</p>';
@@ -70,9 +68,21 @@ function report(){
  html+='<p><strong>Dispersion robuste (MAD normalisée) :</strong> référence '+f(ref.spread)+' · initial '+f(before.spread)+' · après '+f(after?.spread)+'. Une dispersion faible ne prouve pas à elle seule une bonne technique.</p>';
  let paragraphs=['DIAGNOSTIC RYTHME VCE — mesures locales','Référence médiane : '+fmt(ref.median)+' ('+ref.count+' tours).','Pilote initial : '+fmt(before.median)+' ('+before.count+' tours). Écart : '+f(delta)+'.','Dispersion initiale : '+f(before.spread)+'.','Conditions comparables : '+(warning?'non confirmées':'déclarées comparables')+'.'];
  if(seg){html+='<h3>Zones prioritaires — 20 portions égales de distance normalisée</h3><div class="pace-tablewrap"><table><thead><tr><th>Position sur le tour</th><th>Temps perdu</th><th>Indice à vérifier</th></tr></thead><tbody>';
- for(const s of top){const zone=(s.i*5)+'–'+((s.i+1)*5)+' %';html+='<tr><td>'+zone+'</td><td>+'+f(s.delta)+'</td><td>'+esc(explanation(s))+'</td></tr>';paragraphs.push('Zone '+zone+' : +'+f(s.delta)+' ; '+explanation(s));}html+='</tbody></table></div><p class="pace-help">Les portions sont des distances normalisées, pas des numéros de virages. Une perte mesurée peut être causée dans la portion précédente. Une comparaison complète exige des données de progression et de temps suffisamment précises.</p>'}
+ for(const s of analysis){
+ const zone=(s.i*5)+'–'+((s.i+1)*5)+' %';
+ const d=s.diagnosis;
+ const why=d.indicators.map(x=>x.why).join(' / ')||'Preuves insuffisantes';
+ html+='<tr><td>'+zone+'</td><td>+'+f(s.delta)+'</td><td><strong>'+esc(d.name)+'</strong><br>'+esc(d.confidence)+'<br>'+esc(why)+'</td></tr>';
+ paragraphs.push('Zone '+zone+' : +'+f(s.delta)+' · '+d.name+' ('+d.confidence+'). Indices : '+why+'. Vérification : '+d.exercise);
+}html+='</tbody></table></div><p class="pace-help">Les portions sont des distances normalisées, pas des numéros de virages. Une perte mesurée peut être causée dans la portion précédente. Une comparaison complète exige des données de progression et de temps suffisamment précises.</p>'}
  else{html+='<p class="pace-warning">Localisation automatique indisponible : il manque une progression de tour fiable avec horodatage sur les deux tours. Ne pas inventer de virage ou de cause.</p>';paragraphs.push('Zones de perte : non trouvées (progression/horodatage insuffisants).')}
- const suggestion=top[0];if(suggestion){const z=suggestion.i*5+'–'+(suggestion.i+1)*5+' %';html+='<h3>Exercice prioritaire proposé</h3><p>Travailler la portion '+z+' pendant 10 passages, avec un seul ajustement technique à la fois. Comparer la vitesse et les commandes aux mêmes positions ; vérifier que le gain reste net sur le tour entier.</p>';paragraphs.push('Exercice : 10 passages ciblés sur '+z+', une hypothèse à la fois, puis un relais de 10 tours.')}
+ const suggestion=analysis[0];
+ if(suggestion){
+  const z=suggestion.i*5+'–'+(suggestion.i+1)*5+' %',d=suggestion.diagnosis;
+  html+='<h3>Protocole prioritaire · '+z+'</h3><p><strong>Hypothèse :</strong> '+esc(d.name)+'. '+esc(d.confidence)+'.</p><p><strong>Test en piste :</strong> '+esc(d.exercise)+'</p><p><strong>Validation :</strong> '+esc(d.validation)+'</p>';
+  if(d.missing?.length)html+='<p class="pace-warning">Canaux manquants : '+esc(d.missing.join(', '))+'. La cause ne peut pas être certifiée.</p>';
+  paragraphs.push('Exercice prioritaire : '+d.exercise,'Critère de validation : '+d.validation);
+ }
  if(after?.count){html+='<h3>Re-test et validation</h3><p>Écart restant : '+f(remaining)+' ; gain de rythme médian : '+f(gain)+'.</p><p class="'+(accepted?'pace-good':'pace-warning')+'">'+(accepted?'Objectif de rythme atteint sur cet échantillon, avec dispersion conservée. À reconfirmer sur un autre relais.':'Objectif non validé : vérifier le rythme, la dispersion, les conditions et le nombre de tours.')+'</p>';paragraphs.push('Après correction : '+fmt(after.median)+' ('+after.count+' tours). Gain : '+f(gain)+'. Écart restant : '+f(remaining)+'.','Validation : '+(accepted?'critères de premier relais remplis ; confirmation nécessaire':'non acquise')+'.')}else{html+='<p class="pace-warning">Pas de re-test : progrès non mesurable. Faire un nouveau relais après l’exercice.</p>';paragraphs.push('Re-test : non réalisé.')}
  paragraphs.push('Le staff doit confirmer les hypothèses, le contexte et toute validation officielle. Pas de points/XP automatiques.');
  const reportText=paragraphs.join('\n');state.diagnostic={report:reportText};$('paceOutput').innerHTML=html+'<h3>Rapport à transmettre au coach</h3><pre class="pace-report">'+esc(reportText)+'</pre>';
