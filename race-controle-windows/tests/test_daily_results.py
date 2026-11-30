@@ -37,10 +37,14 @@ class DailyDetectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source=archive_root(folder)
             for game in ("AC","ACC","LMU","R3E"):
-                (source/("session_"+game+".coaching.json")).write_text(json.dumps({
+                file=source/("session_"+game+".coaching.json")
+                file.write_text(json.dumps({
                     "session_id":"session_"+game,"game":game,"session_type":"race",
                     "valid_timed_laps":10,"best_lap_s":94.4,
                     "track":"Spa","car":"GT3"}),encoding="utf-8")
+                import os
+                completed=time.time()-10
+                os.utime(file,(completed,completed))
             self.assertEqual(scan_vce_completed_sessions(folder),4)
             self.assertEqual(scan_vce_completed_sessions(folder),0)
             for p in queue_root(folder).glob("session_*.json"):
