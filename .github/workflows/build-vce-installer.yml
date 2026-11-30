@@ -172,8 +172,10 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item "race-controle-windows/vce_r3e_native.py" "agent/vce_r3e_native.py" -Force
+          Copy-Item "race-controle-windows/vce_daily_results.py" "agent/vce_daily_results.py" -Force
           python race-controle-windows/patch_v394.py
           python -m unittest discover -s race-controle-windows/tests -p "test_v394.py" -v
+          python -m unittest discover -s race-controle-windows/tests -p "test_daily_results.py" -v
 
       - name: Installer les dependances de compilation
         shell: pwsh
