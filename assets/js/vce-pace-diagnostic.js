@@ -45,6 +45,18 @@ function segments(ref,driver){
  for(let i=0;i<n;i++){const x=i/n,y=(i+1)/n,ra=interp(a,x,'t'),rb=interp(b,x,'t'),rc=interp(a,y,'t'),rd=interp(b,y,'t');if([ra,rb,rc,rd].some(v=>v===null)){res.push({i,delta:null});continue}covered++;const delta=(rd-rb)-(rc-ra);const mid=(x+y)/2;res.push({i,delta,speed:interp(b,mid,'speed'),refSpeed:interp(a,mid,'speed'),brake:interp(b,mid,'brake'),refBrake:interp(a,mid,'brake'),throttle:interp(b,mid,'throttle'),refThrottle:interp(a,mid,'throttle'),steer:interp(b,mid,'steer'),refSteer:interp(a,mid,'steer')})}
  return covered>=16?res:null;
 }
+function repeatedSegments(referenceLap,dataset){
+ const candidates=options(dataset).slice().sort((a,b)=>a.lap.time-b.lap.time).slice(0,5);
+ const series=candidates.map(x=>segments(referenceLap,x.lap)).filter(Boolean);
+ if(series.length<3)return {segments:segments(referenceLap,candidates[0]?.lap),support:series.length,robust:false};
+ const fields=['delta','speed','refSpeed','brake','refBrake','throttle','refThrottle','steer','refSteer'];
+ const result=series[0].map((r,i)=>{
+  const row={i};
+  for(const key of fields){const values=series.map(x=>x[i]?.[key]).filter(Number.isFinite);row[key]=values.length>=Math.ceil(series.length*.6)?median(values):null}
+  return row
+ });
+ return {segments:result,support:series.length,robust:true};
+}
 function explanation(segment){
  const diagnosis=window.VCECoachingEvidence?.characterize(segment);
  if(!diagnosis)return {name:'Analyse indisponible',confidence:'non évalué',exercise:'Recueillir des traces comparables.',validation:'Non définie',indicators:[],missing:[],measures:[]};
@@ -58,7 +70,7 @@ function report(){
  const warning=$('paceConditions').value!=='yes';
  const delta=before.median-ref.median,gain=after?.count?before.median-after.median:null,remaining=after?.count?after.median-ref.median:null;
  const target=Number($('paceGoal').value),goal=Number.isFinite(target)&&target>=0?target:.1;
- const seg=segments(ref.lap.lap,before.lap.lap),top=seg?.filter(x=>Number.isFinite(x.delta)&&x.delta>0).sort((a,b)=>b.delta-a.delta).slice(0,5)||[];
+ const repeated=repeatedSegments(ref.lap.lap,state.before),seg=repeated.segments,top=seg?.filter(x=>Number.isFinite(x.delta)&&x.delta>0).sort((a,b)=>b.delta-a.delta).slice(0,5)||[];
  const analysis=top.map(s=>({...s,diagnosis:explanation(s)}));
  const accepted=after?.count>=5&&before.count>=5&&ref.count>=5&&!warning&&remaining!==null&&remaining<=goal&&gain>0&&after.spread!==null&&before.spread!==null&&after.spread<=Math.max(before.spread*1.25,.04);
  let html='<h3>Résultat du diagnostic</h3>';
@@ -67,7 +79,7 @@ function report(){
  if(before.count<5||ref.count<5)html+='<p class="pace-warning">Échantillon limité : privilégier au moins cinq tours chronométrés propres par relais (dix recommandés).</p>';
  html+='<p><strong>Dispersion robuste (MAD normalisée) :</strong> référence '+f(ref.spread)+' · initial '+f(before.spread)+' · après '+f(after?.spread)+'. Une dispersion faible ne prouve pas à elle seule une bonne technique.</p>';
  let paragraphs=['DIAGNOSTIC RYTHME VCE — mesures locales','Référence médiane : '+fmt(ref.median)+' ('+ref.count+' tours).','Pilote initial : '+fmt(before.median)+' ('+before.count+' tours). Écart : '+f(delta)+'.','Dispersion initiale : '+f(before.spread)+'.','Conditions comparables : '+(warning?'non confirmées':'déclarées comparables')+'.'];
- if(seg){html+='<h3>Zones prioritaires — 20 portions égales de distance normalisée</h3><div class="pace-tablewrap"><table><thead><tr><th>Position sur le tour</th><th>Temps perdu</th><th>Indice à vérifier</th></tr></thead><tbody>';
+ if(seg){html+='<h3>Zones prioritaires — 20 portions égales de distance normalisée</h3><p class="pace-help">'+(repeated.robust?'Écarts médians observés sur '+repeated.support+' tours rapides du pilote.':'Une seule comparaison exploitable : les indices techniques doivent être reproduits sur plusieurs tours.')+'</p><div class="pace-tablewrap"><table><thead><tr><th>Position sur le tour</th><th>Temps perdu</th><th>Indice à vérifier</th></tr></thead><tbody>';
  for(const s of analysis){
  const zone=(s.i*5)+'–'+((s.i+1)*5)+' %';
  const d=s.diagnosis;
