@@ -217,11 +217,22 @@ jobs:
           if (!(Test-Path "release/Race-Controle-VCE-Setup.exe")) { throw "Installateur EXE introuvable" }
           Get-FileHash "release/Race-Controle-VCE-Setup.exe" -Algorithm SHA256 | Format-List
 
+      - name: Calculer l'empreinte officielle de l'installateur
+        shell: pwsh
+        run: |
+          $file = "release/Race-Controle-VCE-Setup.exe"
+          if (!(Test-Path $file)) { throw "Installateur absent" }
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Race-Controle-VCE-Setup.exe" | Set-Content -Path "release/SHA256SUMS.txt" -Encoding ascii
+          Get-Content "release/SHA256SUMS.txt"
+
       - name: Conserver l'installateur pour verification
         uses: actions/upload-artifact@v4
         with:
           name: Race-Controle-VCE-Setup
-          path: release/Race-Controle-VCE-Setup.exe
+          path: |
+            release/Race-Controle-VCE-Setup.exe
+            release/SHA256SUMS.txt
           retention-days: 30
 
       - name: Verifier l'installateur avec Microsoft Defender avant publication
@@ -241,10 +252,12 @@ jobs:
         run: |
           $tag = "v3.9.3"
           $asset = "release/Race-Controle-VCE-Setup.exe"
+          $hashes = "release/SHA256SUMS.txt"
+          if (!(Test-Path $hashes)) { throw "SHA256SUMS.txt absent : publication bloquee" }
           $notes = "VCE 3.9.3 : bilans de coaching des sessions terminées et ouverture volontaire du coaching web ; conservation des 50Hz natifs, continuite arriere-plan, classement session LMU, positions live recentes, tours complets envoyes pendant la session, segments de 160 mesures. Detection LMU uniquement par la memoire partagee officielle LMU_Data en lecture seule, sans scan de processus LMU ni interaction EAC. Lecture des manifests Steam uniquement, polling DuckDB limite a 10 secondes, capture LMU native et archivage local. Aucun fichier du jeu modifie. Compatibilite EAC a confirmer par essai Windows/LMU. Publication apres verification antivirus."
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $asset --clobber
+            gh release upload $tag $asset $hashes --clobber
           } else {
-            gh release create $tag $asset --target "${{ github.sha }}" --title "RACE CONTROLE VCE v3.9.3 - Installateur Windows" --notes $notes
+            gh release create $tag $asset $hashes --target "${{ github.sha }}" --title "RACE CONTROLE VCE v3.9.3 - Installateur Windows" --notes $notes
           }
