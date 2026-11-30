@@ -7,7 +7,8 @@ import unittest
 import sys
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"agent"))
-from vce_daily_results import local_position,inspect_raceroom_result
+from vce_daily_results import local_position,inspect_raceroom_result,scan_vce_completed_sessions,queue_root
+from vce_local_archive import archive_root
 
 
 class DailyDetectionTests(unittest.TestCase):
@@ -31,6 +32,22 @@ class DailyDetectionTests(unittest.TestCase):
             self.assertFalse(item["lfm_daily_confirmed"])
             self.assertFalse(item["auto_points"])
             self.assertEqual(item["status"],"pending_official_source_and_staff_review")
+
+    def test_completed_sessions_detected_for_four_games_without_auto_points(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source=archive_root(folder)
+            for game in ("AC","ACC","LMU","R3E"):
+                (source/("session_"+game+".coaching.json")).write_text(json.dumps({
+                    "session_id":"session_"+game,"game":game,"session_type":"race",
+                    "valid_timed_laps":10,"best_lap_s":94.4,
+                    "track":"Spa","car":"GT3"}),encoding="utf-8")
+            self.assertEqual(scan_vce_completed_sessions(folder),4)
+            self.assertEqual(scan_vce_completed_sessions(folder),0)
+            for p in queue_root(folder).glob("session_*.json"):
+                candidate=json.loads(p.read_text(encoding="utf-8"))
+                self.assertIsNone(candidate["position_local"])
+                self.assertFalse(candidate["lfm_daily_confirmed"])
+                self.assertFalse(candidate["auto_points"])
 
     def test_reject_in_progress_and_other_files(self):
         with tempfile.TemporaryDirectory() as folder:
