@@ -61,6 +61,52 @@ SUPPORTED_LIVE=tuple(dict.fromkeys(tuple(SUPPORTED_LIVE)+("R3E",)))
 '''
 path.write_text(source, encoding="utf-8")
 
-for filename in ("app.py","adapters.py","engine.py","core.py","vce_r3e_native.py","vce_coaching_summary.py","release_updates.py"):
+
+# The Daily result detector only reads completed local RaceRoom result files.
+# It never uploads a provisional position or awards rating points.
+path=ROOT/"engine.py"
+source=path.read_text(encoding="utf-8")
+source += '''
+from vce_daily_results import start_daily_result_watch as _start_vce_daily_watch394
+for _candidate in list(globals().values()):
+    if isinstance(_candidate,type) and _candidate.__module__==__name__ and hasattr(_candidate,"_sync") and hasattr(_candidate,"log"):
+        _vce_daily_engine394=_candidate
+        break
+else:
+    raise RuntimeError("Engine not found for optional Daily result detection")
+_vce_prev_init394=_vce_daily_engine394.__init__
+def _vce_init_daily394(self,*args,**kwargs):
+    _vce_prev_init394(self,*args,**kwargs)
+    self._vce_daily_thread = _start_vce_daily_watch394(self.root,self.stop_flag,self.log,self.cfg)
+_vce_daily_engine394.__init__=_vce_init_daily394
+'''
+path.write_text(source, encoding="utf-8")
+
+replace_once("app.py",
+    "        self.coaching_button.pack(side='right',padx=(0,8))",
+    "        self.coaching_button.pack(side='right',padx=(0,8))\n"
+    "        self.daily_button=self._button(permission,'RÉSULTATS DAILY',self.open_daily_results_folder)\n"
+    "        self.daily_button.pack(side='right',padx=(0,8))")
+
+replace_once("app.py",
+    "    def open_coaching_page(self):",
+    '''    def open_daily_results_folder(self):
+        """View local provisional results: no LFM login credentials are captured."""
+        try:
+            from vce_daily_results import queue_root
+            folder=queue_root(self.engine.root)
+            import os
+            if os.name=="nt":
+                os.startfile(str(folder))
+            else:
+                self.log_msg("Dossier Daily local : "+str(folder))
+            self.log_msg("Résultats Daily détectés ≠ résultats officiels LFM ; validation STAFF requise.")
+            self.log_msg("Compte LFM : utiliser son compte Steam sur https://lowfuelmotorsport.com")
+        except Exception as exc:
+            self.log_msg("Résultats Daily indisponibles : "+str(exc)[:140])
+
+    def open_coaching_page(self):''')
+
+for filename in ("app.py","adapters.py","engine.py","core.py","vce_r3e_native.py","vce_coaching_summary.py","vce_daily_results.py","release_updates.py"):
     ast.parse((ROOT/filename).read_text(encoding="utf-8"), filename=filename)
 print("VCE 3.9.4: AC, ACC, LMU and RaceRoom 3.6 adapter routes verified")
