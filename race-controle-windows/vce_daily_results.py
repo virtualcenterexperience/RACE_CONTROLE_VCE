@@ -102,7 +102,7 @@ def inspect_raceroom_result(path,pilot_name=""):
     }
 
 
-def scan_raceroom_once(data_root,pilot_name=""):
+def scan_raceroom_once(data_root,pilot_name="",steam_id64=""):
     directory=game_results_dir()
     if not directory.is_dir():
         return 0
@@ -114,6 +114,7 @@ def scan_raceroom_once(data_root,pilot_name=""):
             candidate=inspect_raceroom_result(p,pilot_name)
             if not candidate:
                 continue
+            candidate["vce_registered_steam_id64"]=steam_id64 if STEAM64.fullmatch(str(steam_id64)) else None
             target=destination/("r3e_"+candidate["sha256"]+".json")
             if target.exists():
                 continue
@@ -130,7 +131,7 @@ def scan_raceroom_once(data_root,pilot_name=""):
 
 
 
-def scan_vce_completed_sessions(data_root):
+def scan_vce_completed_sessions(data_root,steam_id64=""):
     """Four-game local post-session discovery from small, completed VCE summaries.
 
     No LFM race classification can be inferred from these data. In particular,
@@ -165,6 +166,7 @@ def scan_vce_completed_sessions(data_root):
                 "game":game,
                 "source":"Race Control VCE completed local archive",
                 "session_id":session_id,
+                "vce_registered_steam_id64":steam_id64 if STEAM64.fullmatch(str(steam_id64)) else None,
                 "track":row.get("track"),
                 "car":row.get("car"),
                 "best_lap_s":row.get("best_lap_s"),
@@ -193,8 +195,9 @@ def start_daily_result_watch(data_root,stop_event,log,cfg):
         while not stop_event.is_set():
             try:
                 if cfg.get("auto_capture",True):
-                    added=scan_raceroom_once(data_root,str(cfg.get("registered_pilot_name") or ""))
-                    added+=scan_vce_completed_sessions(data_root)
+                    linked_id=str(cfg.get("registered_steam_id64") or "")
+                    added=scan_raceroom_once(data_root,str(cfg.get("registered_pilot_name") or ""),linked_id)
+                    added+=scan_vce_completed_sessions(data_root,linked_id)
                     if added:
                         log(f"VCE : {added} course(s) détectée(s) localement ; classement officiel LFM et validation staff en attente.")
             except (OSError,ValueError) as error:
