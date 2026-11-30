@@ -1,5 +1,5 @@
 #define MyAppName "RACE CONTROLE VCE"
-#define MyAppVersion "3.9.3"
+#define MyAppVersion "3.9.4"
 #define MyAppExeName "Race-Controle-VCE.exe"
 
 [Setup]
