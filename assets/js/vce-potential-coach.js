@@ -34,7 +34,7 @@ host.innerHTML=`
 <h3>Historique de compétition</h3><p>Une ligne = une course. Les résultats validés récupérés de Supabase sont identifiés, mais les positions de départ et de qualification ne sont pas inventées. Tu peux les compléter à partir d'un replay ou d'une feuille officielle.</p>
 <div class="pot-actions"><button type="button" id="potImport">Importer mes résultats acceptés Supabase</button><button type="button" id="potAdd">Ajouter une course</button><button type="button" id="potSave">Enregistrer localement</button><button type="button" id="potClear">Effacer le brouillon local</button></div>
 <p class="pot-status" id="potStatus" role="status" aria-live="polite"></p>
-<div class="pot-table"><table><thead><tr><th>Épreuve / date</th><th>Qualif P</th><th>Grille P</th><th>Arrivée P</th><th>Partants</th><th>Top 3 : écart au tour (s)</th><th>Incidents</th><th>Remarque</th><th></th></tr></thead><tbody id="potRows"></tbody></table></div>
+<div class="pot-table"><table><thead><tr><th>Épreuve / date</th><th>Qualif P</th><th>Grille P</th><th>Arrivée P</th><th>Partants</th><th>Top 3 : écart au tour (s)</th><th>Position T3</th><th>Dépassements</th><th>Trafic perdu (s)</th><th>Dégradation pneus (s/tour)</th><th>Perte pit (s)</th><th>Incidents</th><th>Remarque</th><th></th></tr></thead><tbody id="potRows"></tbody></table></div>
 <p class="pot-note">Pour une comparaison valable : même voiture/circuit et plateau comparable, ou préciser l'écart de niveau. Un changement de position finale ne prouve pas à lui seul un gain de performance.</p>
 <div class="pot-actions"><button class="pot-main" type="button" id="potAnalyze">ANALYSER LE PLAFOND DE PERFORMANCE</button></div>
 <div id="potResults"></div>
@@ -47,13 +47,13 @@ host.innerHTML=`
 <details><summary>Comment fonctionne le diagnostic ?</summary><p>Le classement seul ne révèle pas la cause. Le moteur compare qualification, grille, arrivée, écart de rythme, erreurs et échantillon de courses. Il formule des hypothèses mesurables, classe les priorités selon les preuves disponibles et signale les données manquantes. La validation reste au coach et au staff.</p></details>
 `;
 const text=(msg,warning=false)=>{$('potStatus').textContent=msg;$('potStatus').className=warning?'pot-note':'pot-ok'};
-const newRow=()=>({id:'manual-'+Date.now()+'-'+Math.random().toString(36).slice(2),event:'',date:'',qual:'',grid:'',finish:'',field:'',gap:'',incidents:'',notes:'',source:'manual'});
+const newRow=()=>({id:'manual-'+Date.now()+'-'+Math.random().toString(36).slice(2),event:'',date:'',qual:'',grid:'',finish:'',field:'',gap:'',p3:'',overtakes:'',traffic:'',tireDrop:'',pitLoss:'',incidents:'',notes:'',source:'manual'});
 function renderRows(){const body=$('potRows');body.replaceChildren();for(const item of entries){
  const tr=document.createElement('tr');tr.dataset.id=item.id;
- const cells=[['event','text','Épreuve'],['qual','number',''],['grid','number',''],['finish','number',''],['field','number',''],['gap','number',''],['incidents','number',''],['notes','text','Note']];
+ const cells=[['event','text','Épreuve'],['qual','number',''],['grid','number',''],['finish','number',''],['field','number',''],['gap','number',''],['p3','number',''],['overtakes','number',''],['traffic','number',''],['tireDrop','number',''],['pitLoss','number',''],['incidents','number',''],['notes','text','Note']];
  for(const [key,type,placeholder] of cells){
   const td=document.createElement('td'),input=document.createElement('input');input.type=type;input.value=item[key]??'';input.placeholder=placeholder||'—';input.dataset.field=key;
-  if(type==='number'){input.min=key==='gap'||key==='incidents'?'0':'1';input.step=key==='gap'?'.001':'1'}
+  if(type==='number'){input.min=['gap','incidents','overtakes','traffic','tireDrop','pitLoss'].includes(key)?'0':'1';input.step=['gap','traffic','tireDrop','pitLoss'].includes(key)?'.001':'1'}
   if(key==='event'){const small=document.createElement('small');small.textContent=[item.date,item.source==='supabase'?'Supabase validé':'Saisie manuelle'].filter(Boolean).join(' · ');td.append(small)}
   input.addEventListener('change',()=>{item[key]=input.value;persist()});td.append(input);tr.append(td)
  }
@@ -92,7 +92,7 @@ $('potImport').onclick=async()=>{
   const accepted=await window.VCESupabase.acceptedRaceResults();
   let added=0;for(const r of accepted.filter(r=>r.pilot_slug===match.id)){
    const id='supabase-'+r.id;if(entries.some(x=>x.id===id))continue;
-   entries.push({id,event:r.event_name||'Course',date:r.race_date||'',qual:'',grid:'',finish:String(r.finishing_position??''),field:String(r.starters??''),gap:'',incidents:'',notes:[r.track,r.car].filter(Boolean).join(' · '),source:'supabase'});added++;
+   entries.push({id,event:r.event_name||'Course',date:r.race_date||'',qual:'',grid:'',finish:String(r.finishing_position??''),field:String(r.starters??''),gap:'',p3:'',overtakes:'',traffic:'',tireDrop:'',pitLoss:'',incidents:'',notes:[r.track,r.car].filter(Boolean).join(' · '),source:'supabase'});added++;
   }
   entries.sort((a,b)=>String(b.date).localeCompare(String(a.date)));renderRows();persist();text(added+' résultat(s) validé(s) importé(s) ; complète qualification, grille et contexte.');
  }catch(e){text('Import impossible : '+e.message,true)}finally{btn.disabled=false}
@@ -109,6 +109,8 @@ function analyze(){
  const pace=N($('potPaceGap').value),qgap=N($('potQualGap').value),measuredGaps=rows.filter(r=>N(r.gap)!==null).map(r=>N(r.gap));
  const incidentRates=rows.filter(r=>N(r.incidents)!==null).map(r=>N(r.incidents)),context=$('potContext').value;
  const n=rows.length,missing=[];
+ const evidence=window.VCECoachingEvidence?.assessPlateau(rows.map(r=>Object.fromEntries(['finish','field','qual','grid','p3','gap','overtakes','traffic','tireDrop','pitLoss','incidents'].map(k=>[k,N(r[k])]))),{comparable:context==='yes',paceGap:pace,qualGap:qgap,self:$('potSelf').value});
+ if(evidence)missing.push(...evidence.missing);
  if(n<5)missing.push('Au moins cinq courses représentatives sont recommandées ('+n+' enregistrée(s)).');
  if(qual.length<3)missing.push('Peu de positions en qualifications : besoin de plusieurs qualifications documentées.');
  if(gains.length<3)missing.push('Positions de départ manquantes : les départs et positions gagnées/perdues ne peuvent pas être évalués.');
@@ -128,9 +130,9 @@ function analyze(){
  if(clues.length===0)clues.push({key:'unconfirmed',reason:'Les résultats ne mettent pas encore en évidence une limitation spécifique.',weight:0,confidence:'insuffisante'});
  const score=new Map();for(const c of clues){const x=score.get(c.key)||{key:c.key,weight:0,evidence:[]};x.weight+=c.weight;x.evidence.push(c.reason);score.set(c.key,x)}
  const ranked=[...score.values()].sort((a,b)=>b.weight-a.weight);
- const principal=ranked[0].key,secondary=ranked[1]?.key||null;
+ const principal=evidence?.primary?.key||ranked[0].key,secondary=evidence?.ordered?.find(x=>x.key!==principal)?.key||ranked[1]?.key||null;
  const caution=n<5||context!=='yes';
- const confident=principal!=='unconfirmed'&&!caution&&ranked[0].weight>=2&&ranked[0].evidence.some(x=>!x.startsWith('Difficulté déclarée'));
+ const confident=Boolean(evidence?.confirmed&&evidence?.primary);
  const priority=confident?principal:'unconfirmed';
  const goal=$('potGoal').selectedOptions[0].textContent;
  const seq=[priority,secondary,'consistency','racecraft'].filter((x,i,a)=>x&&a.indexOf(x)===i).slice(0,4);
@@ -138,7 +140,7 @@ function analyze(){
  let html='<h3>Bilan de stagnation</h3><div class="pot-grid">'+tile('Courses documentées',String(n),'Objectif : ≥ 5')+tile('Position médiane','P'+fmt(med(pos)),'Top 5 : '+Math.round(pctTop5*100)+' % des courses')+tile('Place relative médiane',fmt(med(normalized)*100)+' %','0 % = vainqueur, 100 % = dernier')+'</div>';
  html+='<div class="pot-metrics"><span>Qualif médiane : '+(qual.length?'P'+fmt(med(qual)):'non trouvée')+'</span><span>Positions nettes : '+(gains.length?fmt(med(gains)):'non trouvées')+'</span><span>Écart rythme : '+(pace!==null?fmt(pace)+' s':'non trouvé')+'</span></div>';
  html+='<h3>Orientation du coaching</h3><p class="'+(confident?'pot-ok':'pot-note')+'">'+esc(confident?'Priorité étayée par plusieurs observations : '+problemLabels[principal]:'Diagnostic provisoire : données insuffisantes pour attribuer une cause dominante. Première priorité : compléter les preuves.')+'</p>';
- html+='<ul>'+ranked.flatMap(x=>x.evidence.map(e=>'<li>'+esc(e)+'</li>')).join('')+'</ul>';
+ html+='<ul>'+((evidence?.ordered?.length?evidence.ordered:ranked).flatMap(x=>x.evidence.map(e=>'<li>'+esc(e)+'</li>'))).join('')+'</ul>';
  if(missing.length)html+='<h3>Données à compléter</h3><ul>'+missing.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>';
  html+='<h3>Plan de développement — 4 semaines</h3><div class="pot-plan">';
  const weekNames=['Mesurer et confirmer','Corriger une limitation','Réintégrer en course','Retester et décider'];
@@ -147,7 +149,7 @@ function analyze(){
   html+='<div class="pot-week"><h4>Semaine '+(i+1)+' · '+esc(weekNames[i])+'</h4><strong>'+esc(ex.title)+'</strong><p>'+esc(textWeek)+'</p><p><b>Indicateur :</b> '+esc(ex.kpi)+'</p><p><b>Validation :</b> '+esc(ex.check)+'</p></div>';checks.push('S'+(i+1)+' '+ex.title+' : '+ex.kpi+' Validation : '+ex.check);
  });
  html+='</div><p class="pot-note">Un objectif de podium ou de victoire ne peut pas être garanti. Les exercices doivent être ajustés au plateau, aux conditions, et aux décisions du coach.</p>';
- const report=['VCE ESPORT — DÉBLOQUER SON POTENTIEL','Pilote : '+(document.getElementById('vcePilot')?.value||'Non renseigné'),'Expérience : '+$('potYears').value+' ans','Objectif : '+goal,'Courses étudiées : '+n,'Arrivée médiane : P'+fmt(med(pos)),'Top 5 : '+Math.round(pctTop5*100)+' %','Qualification médiane : '+(qual.length?'P'+fmt(med(qual)):'non trouvée'),'Positions nettes médianes : '+(gains.length?fmt(med(gains)):'non trouvées'),'Écart rythme : '+(pace!==null?fmt(pace)+' s':'non trouvé'),'Comparabilité déclarée : '+(context==='yes'?'oui':context==='no'?'non':'non vérifiée'),'Hypothèse principale : '+(confident?problemLabels[principal]:'non établie'),'Indices :',...ranked.flatMap(x=>x.evidence.map(e=>'- '+e)),'Données manquantes :',...missing.map(e=>'- '+e),'PLAN 4 SEMAINES',...checks,'Contrôle staff obligatoire ; aucune attribution automatique de points ou de statut.'];
+ const report=['VCE ESPORT — DÉBLOQUER SON POTENTIEL','Pilote : '+(document.getElementById('vcePilot')?.value||'Non renseigné'),'Expérience : '+$('potYears').value+' ans','Objectif : '+goal,'Courses étudiées : '+n,'Arrivée médiane : P'+fmt(med(pos)),'Top 5 : '+Math.round(pctTop5*100)+' %','Qualification médiane : '+(qual.length?'P'+fmt(med(qual)):'non trouvée'),'Positions nettes médianes : '+(gains.length?fmt(med(gains)):'non trouvées'),'Écart rythme : '+(pace!==null?fmt(pace)+' s':'non trouvé'),'Comparabilité déclarée : '+(context==='yes'?'oui':context==='no'?'non':'non vérifiée'),'Hypothèse principale : '+(confident?problemLabels[principal]:'non établie'),'Indices :',...(evidence?.ordered?.length?evidence.ordered:ranked).flatMap(x=>x.evidence.map(e=>'- '+e)),'Données manquantes :',...missing.map(e=>'- '+e),'PLAN 4 SEMAINES',...checks,'Contrôle staff obligatoire ; aucune attribution automatique de points ou de statut.'];
  reportText=report.join('\n');lastReport={created_at:new Date().toISOString(),pilot:document.getElementById('vcePilot')?.value||'',metrics:{n,median_finish:med(pos),median_qual:med(qual),median_positions:gains.length?med(gains):null,top5:pctTop5,relative_percentile:med(normalized),pace_gap:pace},flags:missing,priority:confident?principal:null,plan:seq,report:reportText};
  $('potResults').innerHTML=html+'<h3>Rapport pour le staff</h3><pre>'+esc(reportText)+'</pre>';
  $('potAddDebrief').disabled=$('potExport').disabled=$('potSnapshot').disabled=false;
