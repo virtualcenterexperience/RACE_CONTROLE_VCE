@@ -58,13 +58,13 @@ function normalizeStructured(r,source){
  const specific=Array.isArray(r.procedure)?r.procedure.join(' '):text;
  const criteria=r.criteres_validation||r.critere_validation||(r.validation?.criteres||[]).join(' • ')||'À évaluer après la session';
  const x={id:r.id,level:lvl,source:'structure',sourceLabel:source,title:r.titre||r.module||r.competence||'Exercice VCE',module:r.module||r.competence||'Technique',carClass:(r.voitures||r.vehicules||[]).join(' · ')||r.categorie||'Toutes catégories',duration:r.tours_recommandes||r.tentatives_recommandees||null,probleme:r.titre||r.competence,contexte:r.module||r.competence||r.categorie||'Pilotage',exercice:specific,solution:r.objectif||'',variable_a_analyser:Array.isArray(r.mesures)?r.mesures.join(' · '):r.analyse||'',question_suivi:r.erreurs_frequentes?'À surveiller : '+r.erreurs_frequentes:'Quels progrès observes-tu ?',validation:criteria,preparation:r.situation_depart||'',notes:r.precautions||r.note_staff||r.securite_reglement||'',procedure:r.procedure||[],status:r.statut||'',};
- x.group=categorize(x);return x;
+ x.group=categorize(x);x.details=window.VCEExerciseQuality?.build(x)||null;return x;
 }
 function normalizeComplementary(r){
  const x={...r,id:r.id,level:'ROOKIE',source:'complementary',sourceLabel:'Bibliothèque VCE',title:r.probleme||'Technique',module:r.contexte||'Général',carClass:r.contexte||'Général',duration:null,validation:'À valider selon le programme défini par le Staff',preparation:'Choisis un circuit, une voiture et des conditions reproductibles.',notes:r.verification||'',procedure:[]};
  const t=normalize([r.probleme,r.exercice,r.solution].join(' '));
  x.level=/depassement|defense|attaque|qualification|trail.brak|survirage|sous.virage|telemetrie|contre.braquage|freinage degressif/.test(t)?'ESPORT_PRO':/regularit|rythme|freinage|trajectoire|motricite|vibreur|acceler/.test(t)?'PERFORMANCE':'ROOKIE';
- x.group=categorize(x);return x;
+ x.group=categorize(x);x.details=window.VCEExerciseQuality?.build(x)||null;return x;
 }
 function activeExercises(){return pack==='structure'?structured:complementary||[]}
 function updateCategory(){
@@ -101,6 +101,19 @@ function modal(x){
  $('modalBody').dataset.level=x.level;
  $('modalBody').innerHTML='<span class="tag">'+(x.level==='ESPORT_PRO'?'ESPORT PRO':esc(x.level))+'</span><h2>'+esc(x.title)+'</h2>'+photo(x,true)+'<p><b>Compétence :</b> '+esc(imageLabel[x.group])+' · '+esc(x.carClass)+'</p><p><b>Objectif :</b> '+esc(x.solution||'Réaliser la technique proprement et de façon reproductible.')+'</p><p><b>Consignes :</b> '+esc(x.exercice)+'</p>'+(x.duration?'<p><b>Volume conseillé :</b> '+esc(x.duration)+' passages / tours (à adapter)</p>':'')+'<p><b>Validation :</b> '+esc(x.validation)+'</p>'+(x.variable_a_analyser?'<p><b>Mesures :</b> '+esc(x.variable_a_analyser)+'</p>':'')+(x.notes?'<p><b>Précautions :</b> '+esc(x.notes)+'</p>':'')+'<div class="notice"><b>Contexte sélectionné :</b> '+esc(Object.values(cx).filter(Boolean).join(' · '))+'<p>Exercice autonome : aucune attribution de points automatique. Toute validation officielle dépend du Staff.</p></div>';
  if(Array.isArray(x.procedure)&&x.procedure.length){let list=document.createElement('ol');for(const step of x.procedure){const li=document.createElement('li');li.textContent=step;list.append(li)}$('modalBody').append(list)}
+
+ if(x.details){
+  const detail=document.createElement('section');detail.className='vce-exercise-expanded';
+  const createList=(heading,items)=>{if(!items?.length)return;const title=document.createElement('h3');title.textContent=heading;detail.append(title);const list=document.createElement('ol');for(const line of items){const li=document.createElement('li');li.textContent=line;list.append(li)}detail.append(list)};
+  createList('Points précis à travailler',x.details.points_a_travailler);
+  createList('Déroulement détaillé',x.details.procedure_detaillee);
+  createList('Erreurs à éviter',x.details.erreurs_a_eviter);
+  createList('Mesures à comparer',x.details.mesures_de_progression);
+  createList('Critères de réussite',x.details.criteres_reussite);
+  const optional=document.createElement('p');optional.className='notice';optional.textContent='Relevé de séance ponctuel et manuel uniquement : aucun enregistrement continu. Les preuves et la validation officielle restent du ressort du staff.';
+  detail.append(optional);$('modalBody').append(detail)
+ }
+
  $('modal').classList.remove('hidden');$('modal').setAttribute('aria-hidden','false');
 }
 function selectedCorner(){
