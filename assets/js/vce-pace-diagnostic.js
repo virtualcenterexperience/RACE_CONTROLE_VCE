@@ -13,16 +13,33 @@ host.innerHTML=`
  <span class="pace-kicker">VCE ESPORT · Avec coach</span><h2>DIAGNOSTIC DE RYTHME & PERFORMANCE</h2>
  <p>Pour un pilote régulier mais plus lent que la tête. Trouver la perte, travailler une cause, puis vérifier un gain <strong>répétable</strong>, pas seulement un meilleur tour.</p>
  <div class="pace-steps"><span class="active">1 · Mesure initiale</span><span>2 · Exercice ciblé</span><span>3 · Nouveau relais</span><span>4 · Validation</span></div>
- <div class="pace-row"><label>Écart actuel souhaité à analyser (secondes)<input id="paceGap" type="number" min="0" max="30" step=".001" value=".800"></label>
+ <div class="pace-row"><label>Écart estimé face à la tête (secondes, facultatif)<input id="paceGap" type="number" min="0" max="30" step=".001" placeholder="Ex. 0.800"></label>
  <label>Écart cible (secondes)<input id="paceGoal" type="number" min="0" max="30" step=".001" value=".100"></label>
  <label>Conditions comparables ?<select id="paceConditions"><option value="">À vérifier : pneus, carburant, météo, setup</option><option value="yes">Oui, conditions comparables</option><option value="no">Non / conditions différentes</option></select></label></div>
- <p class="pace-help">La référence doit provenir d'un vrai tour comparable (même voiture, circuit et tracé). Les objectifs saisis ne remplacent jamais les temps mesurés.</p>
+ <p class="pace-help">Sans fichier : diagnostic d’orientation à partir de tes réponses. Avec JSON VCE ou séance synchronisée : statistiques réelles. Une référence comparable permet de localiser les pertes.</p>
+ <h3>Auto-diagnostic sans import</h3>
  <div class="pace-grid">
- <div class="pace-card"><label>Référence / pilote de tête<input id="paceRef" type="file" accept=".json,.csv,.gpx"></label><small id="paceRefInfo">Aucun fichier</small></div>
- <div class="pace-card"><label>Relais initial du pilote<input id="paceBefore" type="file" accept=".json,.csv,.gpx"></label><small id="paceBeforeInfo">Aucun fichier</small></div>
+ <label>Zone qui semble limiter le rythme<select id="pacePhase"><option value="ensemble">Je ne sais pas / tout le tour</option><option value="freinage">Freinage</option><option value="entree">Entrée de virage</option><option value="corde">Milieu de virage</option><option value="sortie">Sortie de virage</option><option value="trajectoire">Trajectoires</option><option value="ligne">Ligne droite</option></select></label>
+ <label>Ce que tu remarques<select id="paceSymptom"><option value="">Je ne sais pas où je perds</option><option value="brake_early">Je freine peut-être trop tôt</option><option value="brake_late">Je freine trop tard</option><option value="brake_release">Je relâche mal les freins</option><option value="understeer">Je manque de rotation / sous-virage</option><option value="line">Je n’arrive pas à choisir la trajectoire</option><option value="throttle_late">Je tarde à réaccélérer</option><option value="traction">Je patine / corrige en sortie</option><option value="speed">Je perds en ligne droite</option></select></label>
+ <label>État du rythme<select id="paceConsistency"><option value="stable">Je suis régulier mais plus lent</option><option value="unstable">Mes chronos varient</option><option value="unknown">Je ne sais pas</option></select></label>
+ </div>
+ <div class="pace-row"><label>Configuration<select id="paceSetup"><option value="unknown">Setup non précisé</option><option value="default">Setup par défaut</option><option value="custom">Setup personnalisé</option></select></label>
+ <label>Jeu, voiture et tracé<input id="paceContext" type="text" maxlength="160" placeholder="Ex. LMU · BMW LMGT3 · Spa GP"></label></div>
+ <h3>Ajouter des mesures (facultatif)</h3>
+ <div class="pace-grid">
+ <div class="pace-card"><label>Référence (facultative)<input id="paceRef" type="file" accept=".json,.csv,.gpx"></label><small id="paceRefInfo">Aucun fichier</small></div>
+ <div class="pace-card"><label>Relais du pilote (facultatif)<input id="paceBefore" type="file" accept=".json,.csv,.gpx"></label><small id="paceBeforeInfo">Aucun fichier</small></div>
  <div class="pace-card"><label>Relais après correction<input id="paceAfter" type="file" accept=".json,.csv,.gpx"></label><small id="paceAfterInfo">Facultatif pour le diagnostic initial</small></div>
  </div>
- <div class="pace-row"><button type="button" class="primary" id="paceAnalyze">ANALYSER LE RYTHME</button><button type="button" id="paceReset">Réinitialiser les mesures</button></div>
+ <div class="pace-card" style="margin:12px 0">
+   <strong>Liaison avec Race Control Windows</strong>
+   <p class="pace-help">Si l’application est associée à ton profil, que l’envoi est autorisé et que des tours ont été synchronisés, charge-les sans fichier. Aucun téléchargement ni transmission supplémentaire n’est déclenché automatiquement.</p>
+   <div class="pace-row"><button type="button" id="paceCloudDiscover">RECHERCHER MES SÉANCES VCE</button>
+   <label>Session disponible<select id="paceCloudSession"><option value="">Recherche manuelle requise</option></select></label>
+   <label>Charger comme<select id="paceCloudRole"><option value="before">Relais initial</option><option value="after">Relais après correction</option><option value="reference">Référence personnelle</option></select></label>
+   <button type="button" id="paceCloudLoad">CHARGER LES TOURS</button></div>
+ </div>
+ <div class="pace-row"><button type="button" class="primary" id="paceAnalyze">ANALYSER MON RYTHME</button><button type="button" id="paceReset">Réinitialiser les mesures</button></div>
  <p id="paceStatus" role="status" aria-live="polite"></p><div id="paceOutput"></div>
  <div class="pace-row"><button type="button" id="paceDebrief" disabled>AJOUTER LE RAPPORT AU DÉBRIEF</button><button type="button" id="paceCopy" disabled>Copier le rapport</button></div>
  <p class="pace-help">Les fichiers sont analysés localement dans le navigateur, sans envoi automatique de télémétrie au staff. Seul le rapport textuel ajouté au débrief peut être transmis avec la fiche normale, après envoi et validation du staff.</p>`;
@@ -64,7 +81,7 @@ function explanation(segment){
 }
 function report(){
  const ref=metrics(state.reference),before=metrics(state.before),after=metrics(state.after);
- if(!ref?.count||!before?.count){status('Importe au minimum des tours valides chronométrés pour la référence et le pilote.',true);return}
+ if(!ref?.count||!before?.count){guidedReport(before,ref,after);return}
  const mismatches=[...new Set([...compatible(ref.lap,before.lap),...(after?.lap?compatible(before.lap,after.lap):[])])];
  if(mismatches.length){status('Comparaison bloquée : jeu/voiture/circuit/tracé incompatibles ('+mismatches.join(', ')+').',true);return}
  const warning=$('paceConditions').value!=='yes';
@@ -102,6 +119,77 @@ function report(){
  [...host.querySelectorAll('.pace-steps span')].forEach((el,i)=>el.classList.toggle('active',i===(after?.count?3:seg?1:0)));
  status('Diagnostic généré à partir des tours présents. '+(accepted?'Objectif provisoirement atteint.':'Progrès à poursuivre ou à confirmer.'));
 }
+
+function guidedReport(before,ref,after){
+ const guide=window.VCEPaceGuide?.diagnose({phase:$('pacePhase').value,symptom:$('paceSymptom').value,consistency:$('paceConsistency').value,conditions:$('paceConditions').value,setup:$('paceSetup').value,gap:$('paceGap').value,target:$('paceGoal').value});
+ if(!guide){status('Le diagnostic guidé n’a pas pu être chargé.',true);return}
+ const lines=['VCE ESPORT — DIAGNOSTIC DE RYTHME GUIDÉ (ORIENTATION)','Contexte déclaré : '+($('paceContext').value||'non renseigné'),'Hypothèse prioritaire : '+guide.title,'Justification : '+guide.why,
+ 'Points à travailler :',...guide.focus.map(x=>'• '+x),'Exercice : '+guide.drill,'Mesures à relever : '+guide.measure,'Erreur à éviter : '+guide.failure];
+ if(guide.required!==null)lines.push('Gain total à rechercher pour atteindre la cible déclarée : '+guide.required.toFixed(3)+' s (objectif, PAS gain prédit).');
+ if(before?.count){lines.push('STATISTIQUES VCE RÉELLES — SANS COMPARAISON DE RÉFÉRENCE : '+before.count+' tours valides, médiane '+fmt(before.median)+', dispersion MAD '+f(before.spread)+'.');
+  if(after?.count){lines.push('Re-test : '+after.count+' tours ; gain de médiane initial/retour : '+f(before.median-after.median)+'.');}
+ }
+ lines.push(...guide.caveats,'Niveau de fiabilité : '+guide.confidence,guide.next,'Validation du coach nécessaire avant toute conclusion ou attribution de points.');
+ const report=lines.join('\n');
+ let html='<h3>Orientation du coaching — sans référence mesurée</h3>';
+ html+='<p class="pace-warning">Hypothèse approximative, et non diagnostic certifié de la perte face à la tête. Une réponse déclarative ne permet ni de localiser un virage précis ni de prédire un gain.</p>';
+ html+='<div class="pace-grid"><div class="pace-card"><small>Limitation potentielle</small><b style="font-size:15px">'+esc(guide.title)+'</b></div>';
+ html+='<div class="pace-card"><small>Rythme médian observé</small><b>'+fmt(before?.median)+'</b><small>'+(before?.count||0)+' tour(s) chargés</small></div>';
+ html+='<div class="pace-card"><small>Gain nécessaire vers la cible</small><b>'+(guide.required!==null?'≈ '+guide.required.toFixed(3)+' s':'—')+'</b><small>Objectif, pas prédiction</small></div></div>';
+ html+='<h3>Points précis à travailler</h3><ol>'+guide.focus.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>';
+ html+='<p><strong>Exercice ciblé :</strong> '+esc(guide.drill)+'</p><p><strong>À mesurer :</strong> '+esc(guide.measure)+'</p><p><strong>À éviter :</strong> '+esc(guide.failure)+'</p>';
+ if(before?.count)html+='<p class="pace-good">Données de l’application / JSON exploitées : '+before.count+' tours chronométrés. Une référence supplémentaire reste nécessaire pour attribuer les écarts à une zone de circuit.</p>';
+ if(after?.count&&before?.count)html+='<p>Évolution médiane avant/après : '+esc(f(before.median-after.median))+'. À confirmer avec un relais comparable.</p>';
+ html+='<h3>Rapport pour le coach</h3><pre class="pace-report">'+esc(report)+'</pre>';
+ $('paceOutput').innerHTML=html;state.diagnostic={report};$('paceDebrief').disabled=$('paceCopy').disabled=false;
+ status('Orientation produite. '+(before?.count?'Statistiques réelles intégrées, mais référence externe absente.':'Aucun fichier requis ; les causes restent à confirmer.'));
+}
+async function cloudRequest(action,payload={}){
+ const client=window.VCESupabase,config=window.VCE_SUPABASE;
+ if(!client?.validSession||!config?.url||!config?.key)throw Error('Connexion Supabase indisponible sur le site.');
+ const session=await client.validSession();
+ if(!session?.access_token)throw Error('Connecte-toi au site avec ton compte pilote.');
+ const response=await fetch(config.url+'/functions/v1/vce-telemetry',{
+  method:'POST',cache:'no-store',signal:AbortSignal.timeout(20000),
+  headers:{Authorization:'Bearer '+session.access_token,apikey:config.key,'Content-Type':'application/json'},
+  body:JSON.stringify({action,...payload})});
+ const data=await response.json();
+ if(!response.ok||data.error)throw Error(data.error||'Réponse '+response.status);
+ return data;
+}
+const cloudSessions=new Map();
+$('paceCloudDiscover').onclick=async()=>{
+ const button=$('paceCloudDiscover');button.disabled=true;status('Recherche des séances autorisées pour ton compte…');
+ try{
+  const result=await cloudRequest('pilot_sessions');
+  cloudSessions.clear();const sel=$('paceCloudSession');sel.replaceChildren(new Option('Sélectionner une séance',''));
+  for(const session of result.sessions||[]){
+   if(!session.session_id||!Number.isFinite(Number(session.best_lap_ms))||Number(session.best_lap_ms)<=0)continue;
+   cloudSessions.set(session.session_id,session);
+   const name=[String(session.started_at||'').slice(0,16).replace('T',' '),session.game,session.car,session.track,
+    (Number(session.best_lap_ms)/1000).toFixed(3)+' s'].filter(Boolean).join(' · ');
+   sel.add(new Option(name,session.session_id));
+  }
+  status(cloudSessions.size+' séance(s) enregistrée(s) accessibles. Choisis une séance puis charge ses tours.');
+ }catch(e){status('Connexion automatique indisponible : '+e.message+'. Tu peux continuer sans fichier.',true)}
+ finally{button.disabled=false}
+};
+$('paceCloudLoad').onclick=async()=>{
+ const id=$('paceCloudSession').value,session=cloudSessions.get(id),role=$('paceCloudRole').value;
+ if(!session){status('Sélectionne d’abord une séance de ton compte.',true);return}
+ const button=$('paceCloudLoad');button.disabled=true;status('Lecture des tours enregistrés par Race Control…');
+ try{
+  const response=await cloudRequest('get_laps',{session_id:id,lap_limit:8});
+  const normal=window.VCELapImportData.parse(JSON.stringify({game:session.game,track:session.track,car:session.car,laps:response.laps||[]}), 'VCE-session.json');
+  const data={sessions:normal,filename:'Race Control Windows — '+id};
+  const usable=options(data).length;if(!usable)throw Error('Aucun tour complet et chronométré disponible (synchronisation ou consentement à vérifier).');
+  state[role]=data;
+  $(role==='reference'?'paceRefInfo':role==='before'?'paceBeforeInfo':'paceAfterInfo').textContent='Application VCE · '+usable+' tours de '+String(session.started_at||'').slice(0,10);
+  state.diagnostic=null;$('paceDebrief').disabled=$('paceCopy').disabled=true;$('paceOutput').replaceChildren();
+  status(usable+' tours réels chargés depuis Supabase. L’analyse peut être lancée.');
+ }catch(e){status('Chargement impossible : '+e.message,true)}finally{button.disabled=false}
+};
+
 $('paceAnalyze').onclick=report;
 $('paceReset').onclick=()=>{for(const x of ['paceRef','paceBefore','paceAfter'])$(x).value='';for(const k of ['reference','before','after','diagnostic'])state[k]=null;for(const id of ['paceRefInfo','paceBeforeInfo','paceAfterInfo'])$(id).textContent='Aucun fichier';$('paceOutput').replaceChildren();$('paceDebrief').disabled=$('paceCopy').disabled=true;status('Mesures réinitialisées.')};
 $('paceDebrief').onclick=()=>{if(!state.diagnostic)return;const field=document.getElementById('vceDebrief'),exercise=document.getElementById('vceExercise');if(!field){status('Fiche de suivi indisponible.',true);return}field.value=(field.value.trim()?field.value.trim()+'\n\n':'')+state.diagnostic.report;field.dispatchEvent(new Event('input',{bubbles:true}));if(exercise&&!exercise.value.trim()){exercise.value='Diagnostic rythme et performance · comparaison de relais, exercice ciblé, re-test';exercise.dispatchEvent(new Event('input',{bubbles:true}))}const mode=document.getElementById('vceMode');if(mode&&mode.value!=='rhythm'){mode.value='rhythm';mode.dispatchEvent(new Event('change',{bubbles:true}))}status('Rapport ajouté au débrief et mode Rythme sélectionné. Envoie ensuite la fiche au STAFF pour validation.')};
