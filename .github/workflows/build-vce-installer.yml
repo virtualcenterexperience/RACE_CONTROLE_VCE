@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publish only after independent antivirus verification'
+        description: 'Distribute only to private Supabase Storage after antivirus verification'
         type: boolean
         required: false
         default: false
@@ -235,15 +235,6 @@ jobs:
           "$hash  Race-Controle-VCE-Setup.exe" | Set-Content -Path "release/SHA256SUMS.txt" -Encoding ascii
           Get-Content "release/SHA256SUMS.txt"
 
-      - name: Conserver l'installateur pour verification
-        uses: actions/upload-artifact@v4
-        with:
-          name: Race-Controle-VCE-Setup
-          path: |
-            release/Race-Controle-VCE-Setup.exe
-            release/SHA256SUMS.txt
-          retention-days: 30
-
       - name: Verifier l'installateur avec Microsoft Defender avant publication
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
@@ -253,20 +244,37 @@ jobs:
           & $scanner.FullName -Scan -ScanType 3 -File "$pwd/release/Race-Controle-VCE-Setup.exe" -DisableRemediation
           if ($LASTEXITCODE -ne 0) { throw "Verification antivirus non validee : publication bloquee" }
 
-      - name: Publier un seul EXE dans GitHub Releases
+      - name: Publication privee dans Supabase (aucune release GitHub publique)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          VCE_PRIVATE_RELEASE_KEY: ${{ secrets.VCE_PRIVATE_RELEASE_KEY }}
         run: |
-          $tag = "v3.9.4"
-          $asset = "release/Race-Controle-VCE-Setup.exe"
-          $hashes = "release/SHA256SUMS.txt"
-          if (!(Test-Path $hashes)) { throw "SHA256SUMS.txt absent : publication bloquee" }
-          $notes = "VCE 3.9.4 : bilans de coaching, RaceRoom 3.6 en lecture native et mises à jour distantes avec confirmation ; conservation des 50Hz natifs, continuite arriere-plan, classement session LMU, positions live recentes, tours complets envoyes pendant la session, segments de 160 mesures. Detection LMU uniquement par la memoire partagee officielle LMU_Data en lecture seule, sans scan de processus LMU ni interaction EAC. Lecture des manifests Steam uniquement, polling DuckDB limite a 10 secondes, capture LMU native et archivage local. Aucun fichier du jeu modifie. Compatibilite EAC a confirmer par essai Windows/LMU. Publication apres verification antivirus."
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $asset $hashes --clobber
-          } else {
-            gh release create $tag $asset $hashes --target "${{ github.sha }}" --title "RACE CONTROLE VCE v3.9.4 - Installateur Windows" --notes $notes
-          }
+          @'
+          import hashlib, json, os, pathlib, urllib.request, urllib.error
+          secret=os.environ.get("VCE_PRIVATE_RELEASE_KEY","")
+          if not secret: raise SystemExit("Secret GitHub VCE_PRIVATE_RELEASE_KEY manquant ; aucune publication publique de secours.")
+          setup=pathlib.Path("release/Race-Controle-VCE-Setup.exe")
+          if not setup.is_file(): raise SystemExit("Installateur introuvable.")
+          payload=setup.read_bytes()
+          digest=hashlib.sha256(payload).hexdigest()
+          version="3.9.4"
+          base="https://jitrxizvzamimbvfzuri.supabase.co"
+          object_path=f"v{version}/Race-Controle-VCE-Setup.exe"
+          url=base+"/storage/v1/object/vce-private-installers/"+object_path
+          headers={"Authorization":"Bearer "+secret,"apikey":secret,"Content-Type":"application/octet-stream","x-upsert":"true"}
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url,data=payload,headers=headers,method="POST"),timeout=180) as response:
+                  if response.status not in (200,201): raise RuntimeError("Storage returned "+str(response.status))
+          except urllib.error.HTTPError as error:
+              raise SystemExit("Echec de stockage prive, HTTP "+str(error.code)+". Verifier la taille de l'installateur et le quota Supabase.")
+          record={"version":version,"object_path":object_path,"sha256":digest,"size_bytes":len(payload),"enabled":True}
+          req=urllib.request.Request(base+"/rest/v1/vce_private_releases?on_conflict=version",
+              data=json.dumps(record).encode("utf-8"),method="POST",
+              headers={"Authorization":"Bearer "+secret,"apikey":secret,
+                "Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"})
+          with urllib.request.urlopen(req,timeout=30) as response:
+              if response.status not in (200,201,204): raise RuntimeError("Private release metadata error "+str(response.status))
+          print("VERSION PRIVEE DISPONIBLE :",version,"SHA-256:",digest,"taille:",len(payload))
+          print("Acces reserve au portail VCE, liens temporaires signes.")
+          '@ | python -
