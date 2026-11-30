@@ -54,6 +54,26 @@ replace_once("vce_local_archive.py",
 
 def start_archiver''')
 
+
+# Check official GitHub Releases every six hours, but NEVER auto-execute an
+# unsigned installer. The existing update button still requires confirmation.
+replace_once("app.py",
+    "        self.root.after(3000,self._check_updates_background)",
+    "        self.root.after(3000,self._check_updates_background)\n"
+    "        self.root.after(6*60*60*1000,self._vce_remote_update_poll)")
+
+replace_once("app.py",
+    "    def open_coaching_page(self):",
+    '''    def _vce_remote_update_poll(self):
+        """Periodic checks only; install remains a user decision."""
+        if not self.alive:
+            return
+        if self.cfg.get('auto_update',True):
+            self._check_updates_background()
+        self.root.after(6*60*60*1000,self._vce_remote_update_poll)
+
+    def open_coaching_page(self):''')
+
 for p in ROOT.glob("*.py"):
     ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
 print("VCE 3.9.3: optional coaching handoff and completed-session reports syntax OK")
