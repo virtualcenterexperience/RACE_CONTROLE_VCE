@@ -129,6 +129,64 @@ def scan_raceroom_once(data_root,pilot_name=""):
     return created
 
 
+
+def scan_vce_completed_sessions(data_root):
+    """Four-game local post-session discovery from small, completed VCE summaries.
+
+    No LFM race classification can be inferred from these data. In particular,
+    they never imply a Daily registration or an official finish position.
+    """
+    from vce_local_archive import archive_root
+    folder=archive_root(Path(data_root))
+    if not folder.is_dir():
+        return 0
+    destination=queue_root(data_root)
+    created=0
+    for p in sorted(folder.glob("*.coaching.json"),key=lambda x:x.stat().st_mtime,reverse=True)[:150]:
+        try:
+            if p.stat().st_size>100_000 or time.time()-p.stat().st_mtime<3:
+                continue
+            row=json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(row,dict) or str(row.get("session_type","")).lower() not in ("race","racing","course"):
+                continue
+            game=str(row.get("game") or "").upper()
+            if game not in ("AC","ACC","LMU","R3E"):
+                continue
+            session_id=str(row.get("session_id") or "")
+            if not session_id or row.get("valid_timed_laps",0)<1:
+                continue
+            digest=hashlib.sha256((game+"|"+session_id).encode("utf-8")).hexdigest()
+            target=destination/("session_"+digest+".json")
+            if target.exists():
+                continue
+            candidate={
+                "schema_version":1,
+                "type":"completed_race_candidate",
+                "game":game,
+                "source":"Race Control VCE completed local archive",
+                "session_id":session_id,
+                "track":row.get("track"),
+                "car":row.get("car"),
+                "best_lap_s":row.get("best_lap_s"),
+                "position_local":None,
+                "lfm_daily_confirmed":False,
+                "lfm_account_confirmed":False,
+                "lfm_official_result_url":None,
+                "status":"pending_official_source_and_staff_review",
+                "auto_points":False,
+                "reason":"Les chronos du simulateur ne prouvent pas le classement final ni la participation LFM."
+            }
+            try:
+                with target.open("x",encoding="utf-8") as file:
+                    json.dump(candidate,file,ensure_ascii=False,indent=2)
+                created+=1
+            except FileExistsError:
+                continue
+        except (OSError,ValueError,TypeError):
+            continue
+    return created
+
+
 def start_daily_result_watch(data_root,stop_event,log,cfg):
     """Opt-in local detection, never a network upload or point award."""
     def worker():
@@ -136,8 +194,9 @@ def start_daily_result_watch(data_root,stop_event,log,cfg):
             try:
                 if cfg.get("auto_capture",True):
                     added=scan_raceroom_once(data_root,str(cfg.get("registered_pilot_name") or ""))
+                    added+=scan_vce_completed_sessions(data_root)
                     if added:
-                        log(f"RaceRoom : {added} course(s) détectée(s) localement, en attente du résultat officiel LFM et du staff.")
+                        log(f"VCE : {added} course(s) détectée(s) localement ; classement officiel LFM et validation staff en attente.")
             except (OSError,ValueError) as error:
                 log("Résultats Daily locaux indisponibles : "+str(error)[:100])
             stop_event.wait(30)
