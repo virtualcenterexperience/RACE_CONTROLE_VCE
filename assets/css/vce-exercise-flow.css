@@ -22,3 +22,6 @@
 .training-follow-link{display:block;margin-top:14px;padding:13px;border-radius:8px;background:#195b9c;color:#fff;text-align:center;font-weight:800;text-decoration:none}
 .training-follow-link:hover{background:#287bc3}
 @media(max-width:700px){#trainingContext{padding:12px}}
+
+/* Detailed coaching protocol and optional, manual-only session record */
+.vce-flow-steps-detail{display:grid;gap:8px;margin:12px 0 16px;padding-left:22px;line-height:1.55}.vce-flow-steps-detail li{padding-left:4px;color:#d4e7f6}.vce-flow-record{display:grid;gap:10px;padding:14px;border:1px solid #416488;border-radius:10px;background:#10273d}.vce-flow-record label{display:grid;gap:8px;font-weight:650}.vce-flow-record textarea{width:100%;min-height:110px;box-sizing:border-box;padding:12px;border:1px solid #4b7093;border-radius:8px;background:#061727;color:white;font:inherit}.vce-flow-record button{background:#236694;border-radius:8px;padding:11px 16px;color:#fff;border:1px solid #78b9e8;cursor:pointer}.vce-flow-record p{margin:0;color:#a8cbe5}
